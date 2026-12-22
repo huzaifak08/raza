@@ -10,7 +10,7 @@ See README.md for commands and layout.
 - No database and no user accounts. A meeting is a long random link.
 - Creating a meeting needs a shared team password. Joining needs only the link and a name.
 - Email invites are sent by PHP from an address on our own domain (set in config.php).
-- Planned deployment: private GitHub repo, then GitHub Actions uploads `dist/` to cPanel over FTP.
+- The GitHub repo is public. Every push to main deploys: GitHub Actions uploads `dist/` to cPanel over encrypted FTP (.github/workflows/deploy.yml).
 - Secrets never go in the repo or the browser bundle.
 
 ## Version 1

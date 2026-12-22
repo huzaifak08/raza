@@ -1,0 +1,64 @@
+name: Deploy
+
+# Runs only for main, never for pull requests, so outside code cannot reach the FTP secrets.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+      - name: Check PHP syntax
+        run: find public config.example.php -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Install FTP client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      # Encrypted upload with certificate checks. Nothing is deleted on the server.
+      # index.html goes last so visitors never get a page whose files are missing.
+      - name: Upload to cPanel
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          lftp -c "
+            set cmd:fail-exit true
+            set ftp:ssl-force true
+            set ftp:ssl-protect-data true
+            set ssl:verify-certificate true
+            set net:timeout 20
+            set net:max-retries 3
+            open --env-password -u \"$FTP_USERNAME\" \"ftp://$FTP_SERVER\"
+            mirror --reverse --verbose --exclude-glob index.html dist/ ./
+            put -O ./ dist/index.html
+          "
+
+      - name: Check the live site
+        run: |
+          curl -fsS --retry 3 https://raza.huzaifakhan.com/ | cmp - dist/index.html
+          curl -fsS --retry 3 https://raza.huzaifakhan.com/api/health.php | grep -q '"ok":true'
