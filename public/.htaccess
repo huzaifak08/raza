@@ -1,0 +1,6 @@
+# Send meeting links to the React app; real files (including /api/*.php) are served as is.
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_URI} !^/api/
+RewriteRule ^ index.html [L]

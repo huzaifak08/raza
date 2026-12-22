@@ -1,0 +1,30 @@
+# Raza
+
+Internal meeting app for a small team: at most 3 people, up to about an hour. Web only.
+See README.md for commands and layout.
+
+## Decisions
+
+- Address: raza.huzaifakhan.com, on cPanel shared hosting (static files and PHP 8+, no Node.js server).
+- LiveKit Cloud free plan carries video, audio, screen share and cursor data.
+- No database and no user accounts. A meeting is a long random link.
+- Creating a meeting needs a shared team password. Joining needs only the link and a name.
+- Email invites are sent by PHP from an address on our own domain (set in config.php).
+- Planned deployment: private GitHub repo, then GitHub Actions uploads `dist/` to cPanel over FTP.
+- Secrets never go in the repo or the browser bundle.
+
+## Version 1
+
+- Create and join by link, with a camera and mic check
+- Camera, mic, one screen share at a time, chat, email invites
+- Named, coloured cursors on the shared screen only, positioned relative to the video picture
+- Click to ping, cursors fade when idle, presenter can turn them off
+- Presenter sees cursors in the app tab or a floating preview, not over other apps
+
+Not in version 1: recording, transcripts, calendar, remote control, desktop or mobile apps.
+
+## Build order
+
+1. Call and cursors, tested locally
+2. Deploy and try a real 3-person call
+3. Invites, chat and polish
