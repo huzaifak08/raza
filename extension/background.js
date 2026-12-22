@@ -1,29 +1,52 @@
-// Finds the tab being shared and draws the team's cursors on it.
+// Finds the page being shared and draws the team's cursors on it.
 //
-// Chrome does not tell a website which tab was picked. So while someone is sharing, every open tab
-// gets a random label that only Raza can read, and only from the tab it is capturing. Raza sends
-// that label back, which tells us where to draw. Nothing on the pages is read.
+// Chrome does not tell a website which tab or window was picked, so Raza has to recognise it:
+// - Shared tab: every open tab gets a random label that only Raza can read, and only from the tab
+//   it is capturing. Raza sends that label back.
+// - Shared window: the visible tab of each window shows a small colour code for a moment. Raza
+//   looks for it in the picture and sends back the window it belongs to.
+// Nothing on the pages is read.
 
-/** One entry per Raza tab that is sharing: { origin, razaTab, labels: Map(label, tabId), target } */
+/** The colour code has room for this many windows. */
+const MAX_WINDOWS = 8
+
+/** One entry per Raza tab that is sharing. `wanted` is the tab to draw on, `target` once it works. */
 const sessions = new Map()
 
 chrome.runtime.onConnect.addListener((port) => {
   const session = {
     origin: port.sender.origin,
     razaTab: port.sender.tab.id,
+    mode: undefined, // 'tab' or 'window'
     labels: new Map(),
-    target: undefined,
+    windowId: undefined,
+    marked: [],
     wanted: undefined,
+    target: undefined,
   }
   sessions.set(port, session)
 
   port.onMessage.addListener(async (message) => {
     if (message.type === 'start') {
+      session.mode = message.mode
+      if (session.mode !== 'tab') return
       for (const tab of await chrome.tabs.query({})) {
         if (!tab.discarded) void label(session, tab.id)
       }
     } else if (message.type === 'target') {
       session.wanted = session.labels.get(message.label)
+      void draw(port, session)
+    } else if (message.type === 'mark') {
+      void markWindows(port, session)
+    } else if (message.type === 'window') {
+      for (const tabId of session.marked) send(tabId, { type: 'unmark' })
+      session.marked = []
+      session.windowId = message.windowId
+      const [tab] =
+        session.windowId === undefined
+          ? []
+          : await chrome.tabs.query({ active: true, windowId: session.windowId }).catch(() => [])
+      session.wanted = tab?.id
       void draw(port, session)
     } else if (message.type === 'cursor' && session.target !== undefined) {
       send(session.target, message)
@@ -32,20 +55,49 @@ chrome.runtime.onConnect.addListener((port) => {
 
   port.onDisconnect.addListener(() => {
     sessions.delete(port)
+    for (const tabId of session.marked) send(tabId, { type: 'unmark' })
     if (session.target !== undefined) send(session.target, { type: 'clear' })
   })
 })
 
-// New tabs and newly opened pages need a label too, because the presenter can switch to them.
-chrome.tabs.onUpdated.addListener((tabId, { status }) => {
+chrome.tabs.onUpdated.addListener((tabId, { status }, tab) => {
   if (!status) return
   for (const [port, session] of sessions) {
-    void label(session, tabId)
+    // New tabs and newly opened pages need a label too, because the presenter can switch to them.
+    if (session.mode === 'tab') void label(session, tabId)
     if (tabId === session.wanted) void draw(port, session)
+    else if (tab.active && status === 'complete') lookAgain(port, session)
+  }
+})
+
+// In a shared window, follow the presenter from tab to tab.
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+  for (const [port, session] of sessions) {
+    if (session.mode !== 'window') continue
+    if (session.windowId === windowId) {
+      session.wanted = tabId
+      void draw(port, session)
+    } else {
+      lookAgain(port, session)
+    }
+  }
+})
+
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message.type !== 'resized') return
+  for (const [port, session] of sessions) {
+    if (sender.tab?.id === session.target) void draw(port, session)
   }
 })
 
 const send = (tabId, message) => chrome.tabs.sendMessage(tabId, message).catch(() => {})
+
+const addOverlay = (tabId) =>
+  chrome.scripting.executeScript({
+    target: { tabId },
+    injectImmediately: true,
+    files: ['overlay.js'],
+  })
 
 async function label(session, tabId) {
   if (tabId === session.razaTab) return
@@ -66,26 +118,46 @@ async function label(session, tabId) {
     .catch(() => {}) // Chrome's own pages do not allow this.
 }
 
+async function markWindows(port, session) {
+  const tabs = (await chrome.tabs.query({ active: true })).slice(0, MAX_WINDOWS)
+  const windows = await Promise.all(
+    tabs.map(async (tab, code) => {
+      try {
+        await addOverlay(tab.id)
+        const size = await chrome.tabs.sendMessage(tab.id, { type: 'mark', code })
+        session.marked.push(tab.id)
+        return { code, windowId: tab.windowId, size }
+      } catch {
+        return undefined // Not allowed on this page.
+      }
+    }),
+  )
+  // If the shared window was showing a page we cannot draw on, try again when that changes.
+  session.someBlocked = windows.includes(undefined)
+  port.postMessage({ type: 'marked', windows: windows.filter(Boolean) })
+}
+
+function lookAgain(port, session) {
+  if (session.mode !== 'window' || session.windowId !== undefined || !session.someBlocked) return
+  port.postMessage({ type: 'look-again' })
+}
+
 async function draw(port, session) {
   const tabId = session.wanted
   if (session.target !== undefined && session.target !== tabId) {
     send(session.target, { type: 'clear' })
+    session.target = undefined
   }
-  session.target = undefined
-  let shown = false
+  let size
   if (tabId !== undefined) {
     try {
-      await chrome.scripting.executeScript({
-        target: { tabId },
-        injectImmediately: true,
-        files: ['overlay.js'],
-      })
-      shown = true
+      await addOverlay(tabId)
+      size = await chrome.tabs.sendMessage(tabId, { type: 'size' })
     } catch {
       // Not allowed on this page. Raza keeps showing cursors itself.
     }
   }
   if (session.wanted !== tabId || !sessions.has(port)) return // changed while we were waiting
-  if (shown) session.target = tabId
-  port.postMessage({ type: 'shown', shown })
+  session.target = size ? tabId : undefined
+  port.postMessage({ type: 'shown', shown: !!size, size })
 }

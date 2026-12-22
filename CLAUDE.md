@@ -20,7 +20,7 @@ See README.md for commands and layout.
 - Named, coloured cursors on the shared screen only, positioned relative to the video picture
 - Click to ping, cursors fade when idle, presenter can turn them off
 - Presenter sees cursors in the app tab or a floating preview, not over other apps
-- With the optional Chrome extension (`extension/`), cursors are drawn on the shared Chrome tab itself. They are then part of the video, so viewers' apps stop drawing them (presenter attribute `overlay`)
+- With the optional Chrome extension (`extension/`), cursors are drawn on the page itself when sharing a Chrome tab or Chrome window. They are then part of the video, so viewers' apps stop drawing them there (presenter attribute `overlay` holds that area)
 - The camera is off when joining
 
 Not in version 1: recording, transcripts, calendar, remote control, desktop or mobile apps.

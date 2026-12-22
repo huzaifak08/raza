@@ -2,6 +2,7 @@
 
 let port
 let keepAlive
+let startMessage
 let lastTarget
 
 function connect() {
@@ -18,7 +19,7 @@ function connect() {
 
 function start() {
   if (!port) connect()
-  port.postMessage({ type: 'start' })
+  port.postMessage(startMessage)
   if (lastTarget) port.postMessage(lastTarget)
 }
 
@@ -33,13 +34,14 @@ function stop() {
 window.addEventListener('message', ({ source, data }) => {
   if (source !== window || data?.from !== 'raza-page') return
   if (data.type === 'start') {
+    startMessage = data
     clearInterval(keepAlive)
     keepAlive = setInterval(() => port?.postMessage({ type: 'ping' }), 20_000)
     start()
   } else if (data.type === 'stop') {
     stop()
   } else if (keepAlive) {
-    if (data.type === 'target') lastTarget = data
+    if (data.type === 'target' || data.type === 'window') lastTarget = data
     port?.postMessage(data)
   }
 })

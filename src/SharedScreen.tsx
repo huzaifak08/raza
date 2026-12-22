@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'rea
 import { RoomEvent, Track, type Participant, type Room } from 'livekit-client'
 import { colourOf } from './media.ts'
 import { VideoView } from './MediaViews.tsx'
+import { isInside, overlayOf } from './useOverlay.ts'
 import { POINTING_TOPIC, readPointing, sendPointing } from './pointing.ts'
 
 const SEND_EVERY = 40
@@ -37,8 +38,9 @@ export default function SharedScreen(props: {
 }
 
 function Cursors({ room, presenter }: { room: Room; presenter: Participant }) {
-  // The presenter's extension draws the cursors on the shared tab, so they are in the video already.
-  const inVideo = presenter.attributes.overlay === 'on'
+  // Where the presenter's extension draws the cursors, they are in the video already.
+  const drawn = overlayOf(presenter)
+  const inVideo = (at: { x: number; y: number }) => !!drawn && isInside(at, drawn)
   const [cursors, setCursors] = useState<Record<string, Cursor>>({})
   const [pings, setPings] = useState<Ping[]>([])
   const nextPing = useRef(0)
@@ -97,7 +99,7 @@ function Cursors({ room, presenter }: { room: Room; presenter: Participant }) {
     <>
       {canPoint && <PointerArea room={room} onPing={addPing} />}
       <div className="cursors" aria-hidden>
-        {!inVideo && pings.map((ping) => {
+        {pings.filter((ping) => !inVideo(ping)).map((ping) => {
           const from = person(ping.identity)
           return (
             from && (
@@ -109,7 +111,7 @@ function Cursors({ room, presenter }: { room: Room; presenter: Participant }) {
             )
           )
         })}
-        {!inVideo && Object.entries(cursors).map(([identity, cursor]) => {
+        {Object.entries(cursors).filter(([, cursor]) => !inVideo(cursor)).map(([identity, cursor]) => {
           const from = person(identity)
           return (
             from && (

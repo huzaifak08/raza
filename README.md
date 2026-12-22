@@ -18,12 +18,13 @@ Status: calls, screen sharing and cursors work. Chat and email invites are not b
 - `public/api/`: PHP endpoints, copied into `dist/api/` by the build. `create.php` makes a meeting link, `join.php` lets people into the call, `health.php` checks the setup.
 - `public/.htaccess`: routes meeting links to the React app
 - `config.example.php`: template for the server config, which lives outside the web folder
-- `extension/`: optional Chrome extension that draws cursors on the shared tab. It is not part of the website build.
+- `extension/`: optional Chrome extension that draws cursors on the shared Chrome page. It is not part of the website build.
 
 ## Chrome extension
 
-Only people who share need it. Viewers need nothing. It works when sharing a Chrome tab; when
-sharing a window or the whole screen, cursors stay in Raza's small floating window.
+Only people who share need it. Viewers need nothing. It works when sharing a Chrome tab or a
+Chrome window; when sharing another app or the whole screen, cursors stay in Raza's small floating
+window.
 
 1. Get this repository: `git pull`, or Code > Download ZIP on GitHub and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
@@ -33,5 +34,6 @@ sharing a window or the whole screen, cursors stay in Raza's small floating wind
 After an update, pull again and press the reload arrow on the extension's card.
 
 It can access all pages because Chrome has to let it draw on whichever tab is shared. While you
-share, it gives open tabs a random label so Raza can recognise the shared one. It does not read
-page contents or send anything anywhere except to the Raza tab.
+share a tab, it gives open tabs a random label so Raza can recognise the shared one. When you share
+a window, it shows a tiny colour code in two corners of the page for a moment instead, also after the
+window is resized. It does not read page contents or send anything anywhere except to the Raza tab.

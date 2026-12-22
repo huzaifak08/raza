@@ -29,7 +29,7 @@ import { AudioView, VideoView } from './MediaViews.tsx'
 import type { Choices } from './PreJoin.tsx'
 import SharedScreen from './SharedScreen.tsx'
 import { useRoom } from './useRoom.ts'
-import { useTabOverlay } from './useTabOverlay.ts'
+import { useOverlay } from './useOverlay.ts'
 
 export default function Call({ room, choices }: { room: Room; choices: Choices }) {
   useRoom(room)
@@ -76,13 +76,13 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
   }, [room, lostRace])
 
   const sharedTrack = me.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack
-  const onTab = useTabOverlay(room, mine && cursorsOn ? sharedTrack : undefined)
+  const onPage = useOverlay(room, mine && cursorsOn ? sharedTrack : undefined)
 
   // The floating preview only makes sense while presenting, and not when the cursors are already on
-  // the shared tab itself.
+  // the shared page itself.
   useEffect(() => {
-    if (onTab || (!mine && !sharing)) pip?.close()
-  }, [mine, sharing, onTab, pip])
+    if (onPage || (!mine && !sharing)) pip?.close()
+  }, [mine, sharing, onPage, pip])
   useEffect(() => () => pip?.close(), [pip])
 
   async function toggle(device: 'camera' | 'microphone') {
@@ -172,7 +172,7 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
       {people.length === 1 && !presenter && (
         <p className="hint">You are the only one here. Copy the link and send it to your team.</p>
       )}
-      {mine && !pip && !onTab && cursorsOn && (
+      {mine && !pip && !onPage && cursorsOn && (
         <p className="hint">
           Your team’s cursors show here in Raza, not on the tab or app you are sharing.
           {canFloat && ' Use the small-window button to keep them in view.'}
@@ -210,7 +210,7 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
                   .catch(() => setNotice('Could not change cursors. Please try again.'))
               }
             />
-            {canFloat && !pip && !onTab && (
+            {canFloat && !pip && !onPage && (
               <IconButton
                 icon={mdiPictureInPictureBottomRight}
                 label="Float preview"

@@ -41,6 +41,8 @@ if (!globalThis.razaOverlay) {
       position: absolute; box-sizing: border-box; width: 64px; height: 64px; margin: -32px;
       border: 4px solid; border-radius: 50%; animation: ping 600ms ease-out 2 both;
     }
+    .mark { position: absolute; display: flex; }
+    .mark i { width: 8px; height: 8px; }
     @keyframes ping { from { transform: scale(0.1); } to { transform: scale(1); opacity: 0; } }
   `)
   root.adoptedStyleSheets = [sheet]
@@ -88,8 +90,68 @@ if (!globalThis.razaOverlay) {
     element.style.top = `${y * 100}%`
   }
 
-  chrome.runtime.onMessage.addListener((message) => {
+  // Sizes in CSS pixels, except device, which does not change with the page's zoom level.
+  const size = () => ({
+    width: innerWidth,
+    height: innerHeight,
+    withoutScrollbars: [document.documentElement.clientWidth, document.documentElement.clientHeight],
+    device: [Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio)],
+  })
+
+  // A small colour code in two corners, shown for a moment. Raza looks for it in the picture of a
+  // shared window. src/findPage.ts reads it, so change both together.
+  let marks = []
+  let marksTimer
+  function mark(code) {
+    unmark()
+    show()
+    const cells = ['#f0f', ...[4, 2, 1].map((bit) => (code & bit ? '#ff0' : '#00f')), '#0ff']
+    const [width, height] = size().withoutScrollbars
+    marks = [
+      [0, 0],
+      [width - 8 * cells.length, height - 8],
+    ].map(([left, top]) => {
+      const element = document.createElement('div')
+      element.className = 'mark'
+      element.style.left = `${left}px`
+      element.style.top = `${top}px`
+      for (const colour of cells) {
+        const cell = document.createElement('i')
+        cell.style.background = colour
+        element.append(cell)
+      }
+      root.append(element)
+      return element
+    })
+    marksTimer = setTimeout(unmark, 3000)
+  }
+  function unmark() {
+    clearTimeout(marksTimer)
+    for (const element of marks) element.remove()
+    marks = []
+  }
+
+  let resizeTimer
+  addEventListener('resize', () => {
+    clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => {
+      chrome.runtime.sendMessage({ type: 'resized' }).catch(() => {})
+    }, 400)
+  })
+
+  chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+    if (message.type === 'size') return void reply(size())
+    if (message.type === 'mark') {
+      mark(message.code)
+      return void reply(size())
+    }
+    if (message.type === 'unmark') {
+      unmark()
+      if (!cursors.size) host.remove() // this may be a window that is not shared
+      return
+    }
     if (message.type === 'clear') {
+      unmark()
       for (const id of [...cursors.keys()]) remove(id)
       host.remove()
       return

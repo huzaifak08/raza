@@ -1,0 +1,146 @@
+import { useEffect, useState } from 'react'
+import { RoomEvent, type Participant, type Room } from 'livekit-client'
+import { findPage, type Box, type PageSize } from './findPage.ts'
+import { colourOf } from './media.ts'
+import { POINTING_TOPIC, readPointing, type Pointing } from './pointing.ts'
+
+// Talks to the optional Chrome extension in /extension, which draws cursors on the shared page.
+
+/** Loading another page or switching tabs takes a moment. Do not switch back and forth for that. */
+const GONE_AFTER = 3000
+
+/** The first look can fail while a window is opening, closing or being resized. */
+const TRIES = 3
+const TRY_AGAIN_AFTER = 1500
+
+const WHOLE_PICTURE: Box = { x: 0, y: 0, width: 1, height: 1 }
+
+/** Chrome adds this to the track of a captured tab. */
+type SharedTrack = MediaStreamTrack & { getCaptureHandle?: () => { handle?: string } | null }
+
+const send = (message: object) =>
+  window.postMessage({ from: 'raza-page', ...message }, window.location.origin)
+
+/** Returns whether the extension is drawing the cursors on the page this person shares. */
+export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
+  /** The part of the picture where the extension draws. */
+  const [box, setBox] = useState<Box>()
+
+  useEffect(() => {
+    if (!shared || !('razaExtension' in document.documentElement.dataset)) return
+    const track = shared as SharedTrack
+    const surface = track.getSettings().displaySurface
+    const mode = surface === 'browser' ? 'tab' : surface === 'window' ? 'window' : undefined
+    if (!mode) return
+
+    let stopped = false
+    let goneTimer: ReturnType<typeof setTimeout> | undefined
+    let page: Box | undefined = mode === 'tab' ? WHOLE_PICTURE : undefined
+    let measured = '' // the page and picture size that `page` was measured for
+    let searching = false
+    let failures = 0
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+
+    const sizes = (size: PageSize) => {
+      const { width, height } = track.getSettings()
+      return [...size.device, width, height].join()
+    }
+    const mark = () => {
+      if (searching) return
+      searching = true
+      clearTimeout(retryTimer)
+      send({ type: 'mark' })
+    }
+
+    const onReply = async ({ source, data }: MessageEvent) => {
+      if (source !== window || data?.from !== 'raza-extension') return
+      if (data.type === 'look-again') {
+        failures = 0
+        mark()
+      }
+      if (data.type === 'marked') {
+        const found = await findPage(track, data.windows).catch(() => undefined)
+        searching = false
+        if (stopped) return
+        page = found?.box
+        failures = found ? 0 : failures + 1
+        if (failures && failures < TRIES) retryTimer = setTimeout(mark, TRY_AGAIN_AFTER)
+        const size = data.windows.find((w: { windowId: number }) => w.windowId === found?.windowId)
+        measured = size ? sizes(size.size) : ''
+        send({ type: 'window', windowId: found?.windowId })
+      }
+      if (data.type === 'shown') {
+        clearTimeout(goneTimer)
+        if (data.shown && page) {
+          setBox(page)
+          if (mode === 'window' && sizes(data.size) !== measured) mark()
+        } else {
+          goneTimer = setTimeout(() => setBox(undefined), GONE_AFTER)
+        }
+      }
+    }
+    const onLabel = () => send({ type: 'target', label: track.getCaptureHandle?.()?.handle })
+    const point = (from: Participant, pointing: Pointing) =>
+      send({
+        type: 'cursor',
+        id: from.identity,
+        name: from.name,
+        colour: colourOf(from),
+        pointing: page ? toPage(pointing, page) : { type: 'leave' },
+      })
+    const onData = (payload: Uint8Array, from?: Participant, _kind?: unknown, topic?: string) => {
+      const pointing = topic === POINTING_TOPIC ? readPointing(payload) : undefined
+      if (from && pointing) point(from, pointing)
+    }
+    const onLeave = (from: Participant) => point(from, { type: 'leave' })
+
+    window.addEventListener('message', onReply)
+    room.on(RoomEvent.DataReceived, onData)
+    room.on(RoomEvent.ParticipantDisconnected, onLeave)
+    send({ type: 'start', mode })
+    if (mode === 'tab') track.addEventListener('capturehandlechange', onLabel)
+    else mark()
+    return () => {
+      stopped = true
+      clearTimeout(retryTimer)
+      clearTimeout(goneTimer)
+      window.removeEventListener('message', onReply)
+      track.removeEventListener('capturehandlechange', onLabel)
+      room.off(RoomEvent.DataReceived, onData)
+      room.off(RoomEvent.ParticipantDisconnected, onLeave)
+      send({ type: 'stop' })
+      setBox(undefined)
+    }
+  }, [room, shared])
+
+  // Viewers must know, because the cursors are then already part of the picture they receive.
+  const overlay = box ? [box.x, box.y, box.width, box.height].map((n) => n.toFixed(4)).join() : 'off'
+  useEffect(() => {
+    if (overlay === 'off') return
+    const me = room.localParticipant
+    me.setAttributes({ overlay }).catch(() => {})
+    return () => void me.setAttributes({ overlay: 'off' }).catch(() => {})
+  }, [room, overlay])
+
+  return !!box
+}
+
+/** Converts a position in the picture to a position in the page that is visible in it. */
+function toPage(pointing: Pointing, page: Box): Pointing {
+  if (pointing.type === 'leave' || !isInside(pointing, page)) return { type: 'leave' }
+  return {
+    type: pointing.type,
+    x: (pointing.x - page.x) / page.width,
+    y: (pointing.y - page.y) / page.height,
+  }
+}
+
+export const isInside = (at: { x: number; y: number }, box: Box) =>
+  at.x >= box.x && at.x <= box.x + box.width && at.y >= box.y && at.y <= box.y + box.height
+
+/** The part of the presenter's picture that already contains the cursors, if any. */
+export function overlayOf(presenter: Participant): Box | undefined {
+  const [x, y, width, height] = (presenter.attributes.overlay ?? '').split(',').map(Number)
+  if (![x, y, width, height].every(Number.isFinite)) return undefined
+  return { x, y, width, height }
+}
