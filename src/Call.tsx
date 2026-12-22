@@ -61,8 +61,8 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
 
   // The floating preview only makes sense while presenting.
   useEffect(() => {
-    if (!mine) pip?.close()
-  }, [mine, pip])
+    if (!mine && !sharing) pip?.close()
+  }, [mine, sharing, pip])
   useEffect(() => () => pip?.close(), [pip])
 
   async function toggle(device: 'camera' | 'microphone') {
@@ -78,7 +78,7 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
     setSharing(true)
     let tracks: LocalTrack[] = []
     try {
-      tracks = await me.createScreenTracks({
+      const capture = me.createScreenTracks({
         audio: true,
         systemAudio: 'exclude', // whole-computer sound would echo everyone's voice back
         selfBrowserSurface: 'exclude',
@@ -86,6 +86,10 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
         resolution: ScreenSharePresets.h1080fps15.resolution,
         contentHint: 'detail',
       })
+      // Browsers only open the preview during a click, so it cannot wait for the screen picker.
+      // It matters because the presenter usually looks at the shared tab or app, not at Raza.
+      if (canFloat) void floatPreview()
+      tracks = await capture
       const taken = [...room.remoteParticipants.values()].some((p) => p.isScreenShareEnabled)
       if (taken) throw new Error('taken')
       await me.setAttributes({ cursors: 'on' })
@@ -103,6 +107,7 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
     }
   }
 
+  const canFloat = 'documentPictureInPicture' in window
   async function floatPreview() {
     try {
       const opened = await window.documentPictureInPicture.requestWindow({ width: 480, height: 300 })
@@ -147,6 +152,12 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
       {people.length === 1 && !presenter && (
         <p className="hint">You are the only one here. Copy the link and send it to your team.</p>
       )}
+      {mine && !pip && cursorsOn && (
+        <p className="hint">
+          Your team’s cursors show here in Raza, not on the tab or app you are sharing.
+          {canFloat && ' Click “Float preview” to keep them in view.'}
+        </p>
+      )}
       {notice && <div className="notice" role="alert">{notice}</div>}
       <div className="controls">
         <button aria-pressed={me.isMicrophoneEnabled} onClick={() => toggle('microphone')}>
@@ -167,7 +178,7 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
             >
               {cursorsOn ? 'Turn cursors off' : 'Turn cursors on'}
             </button>
-            {'documentPictureInPicture' in window && !pip && (
+            {canFloat && !pip && (
               <button onClick={floatPreview}>Float preview</button>
             )}
           </>
@@ -193,7 +204,7 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
           (pub) => pub.audioTrack && <AudioView key={pub.trackSid} track={pub.audioTrack} />,
         ),
       )}
-      {pip && createPortal(<div className="pip">{screen}</div>, pip.document.body)}
+      {pip && createPortal(<div className="pip">{screen ?? <p className="hint">Choose what to share…</p>}</div>, pip.document.body)}
     </div>
   )
 }
