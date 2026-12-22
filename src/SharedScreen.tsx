@@ -37,6 +37,8 @@ export default function SharedScreen(props: {
 }
 
 function Cursors({ room, presenter }: { room: Room; presenter: Participant }) {
+  // The presenter's extension draws the cursors on the shared tab, so they are in the video already.
+  const inVideo = presenter.attributes.overlay === 'on'
   const [cursors, setCursors] = useState<Record<string, Cursor>>({})
   const [pings, setPings] = useState<Ping[]>([])
   const nextPing = useRef(0)
@@ -95,7 +97,7 @@ function Cursors({ room, presenter }: { room: Room; presenter: Participant }) {
     <>
       {canPoint && <PointerArea room={room} onPing={addPing} />}
       <div className="cursors" aria-hidden>
-        {pings.map((ping) => {
+        {!inVideo && pings.map((ping) => {
           const from = person(ping.identity)
           return (
             from && (
@@ -107,7 +109,7 @@ function Cursors({ room, presenter }: { room: Room; presenter: Participant }) {
             )
           )
         })}
-        {Object.entries(cursors).map(([identity, cursor]) => {
+        {!inVideo && Object.entries(cursors).map(([identity, cursor]) => {
           const from = person(identity)
           return (
             from && (
