@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "api": "php -S localhost:8000 -t public",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },
   "dependencies": {
+    "livekit-client": "^2.26.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

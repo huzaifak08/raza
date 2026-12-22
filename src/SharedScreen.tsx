@@ -1,0 +1,190 @@
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { RoomEvent, Track, type Participant, type Room } from 'livekit-client'
+import { colourOf } from './media.ts'
+import { VideoView } from './MediaViews.tsx'
+import { POINTING_TOPIC, readPointing, sendPointing } from './pointing.ts'
+
+const SEND_EVERY = 40
+const IDLE_AFTER = 3000
+const PING_LASTS = 1200
+
+type Cursor = { x: number; y: number; idle: boolean }
+type Ping = { id: number; identity: string; x: number; y: number }
+
+export default function SharedScreen(props: {
+  room: Room
+  presenter: Participant
+  cursorsOn: boolean
+}) {
+  const { room, presenter, cursorsOn } = props
+  const [ratio, setRatio] = useState(16 / 9)
+  const publication = presenter.getTrackPublication(Track.Source.ScreenShare)
+  const track = publication?.videoTrack
+  const onSize = useCallback((width: number, height: number) => {
+    if (width && height) setRatio(width / height)
+  }, [])
+  if (!track) return null
+  return (
+    <div className="stage">
+      {/* The box has exactly the shape of the picture, so its edges are the picture's edges. */}
+      <div className="picture" style={{ '--ratio': ratio } as React.CSSProperties}>
+        <VideoView track={track} onSize={onSize} />
+        {/* A new share starts with no old cursors on it. */}
+        {cursorsOn && <Cursors key={publication.trackSid} room={room} presenter={presenter} />}
+      </div>
+    </div>
+  )
+}
+
+function Cursors({ room, presenter }: { room: Room; presenter: Participant }) {
+  const [cursors, setCursors] = useState<Record<string, Cursor>>({})
+  const [pings, setPings] = useState<Ping[]>([])
+  const nextPing = useRef(0)
+  const canPoint = !presenter.isLocal
+
+  const addPing = useCallback((identity: string, x: number, y: number) => {
+    const id = nextPing.current++
+    setPings((old) => [...old.slice(-20), { id, identity, x, y }])
+    setTimeout(() => setPings((old) => old.filter((p) => p.id !== id)), PING_LASTS)
+  }, [])
+
+  useEffect(() => {
+    const idleTimers = new Map<string, ReturnType<typeof setTimeout>>()
+    const remove = (identity: string) =>
+      setCursors((old) => Object.fromEntries(Object.entries(old).filter(([id]) => id !== identity)))
+
+    const onData = (payload: Uint8Array, from?: Participant, _kind?: unknown, topic?: string) => {
+      if (topic !== POINTING_TOPIC || !from) return
+      const message = readPointing(payload)
+      if (!message) return
+      const { identity } = from
+      clearTimeout(idleTimers.get(identity))
+      if (message.type === 'leave') return remove(identity)
+      const { x, y } = message
+      setCursors((old) => ({ ...old, [identity]: { x, y, idle: false } }))
+      idleTimers.set(
+        identity,
+        setTimeout(
+          () =>
+            setCursors((old) =>
+              old[identity] ? { ...old, [identity]: { ...old[identity], idle: true } } : old,
+            ),
+          IDLE_AFTER,
+        ),
+      )
+      if (message.type === 'ping') addPing(identity, x, y)
+    }
+    const onLeave = (from: Participant) => remove(from.identity)
+
+    room.on(RoomEvent.DataReceived, onData)
+    room.on(RoomEvent.ParticipantDisconnected, onLeave)
+    return () => {
+      room.off(RoomEvent.DataReceived, onData)
+      room.off(RoomEvent.ParticipantDisconnected, onLeave)
+      for (const timer of idleTimers.values()) clearTimeout(timer)
+    }
+  }, [room, addPing])
+
+  const at = (x: number, y: number) => ({ left: `${x * 100}%`, top: `${y * 100}%` })
+  const person = (identity: string) =>
+    identity === room.localParticipant.identity
+      ? room.localParticipant
+      : room.remoteParticipants.get(identity)
+
+  return (
+    <>
+      {canPoint && <PointerArea room={room} onPing={addPing} />}
+      <div className="cursors" aria-hidden>
+        {pings.map((ping) => {
+          const from = person(ping.identity)
+          return (
+            from && (
+              <span
+                key={ping.id}
+                className="ping"
+                style={{ ...at(ping.x, ping.y), borderColor: colourOf(from) }}
+              />
+            )
+          )
+        })}
+        {Object.entries(cursors).map(([identity, cursor]) => {
+          const from = person(identity)
+          return (
+            from && (
+              <div
+                key={identity}
+                className={cursor.idle ? 'cursor idle' : 'cursor'}
+                style={at(cursor.x, cursor.y)}
+              >
+                <svg width="20" height="22" viewBox="0 0 20 22">
+                  <path
+                    d="M1 1v17l4.6-4.2L8.7 21l3.2-1.4-3-6.8H16z"
+                    fill={colourOf(from)}
+                    stroke="#fff"
+                    strokeWidth="1.5"
+                  />
+                </svg>
+                <span style={{ background: colourOf(from) }}>{from.name}</span>
+              </div>
+            )
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+/** Covers the shared picture and tells the others where this person is pointing. */
+function PointerArea(props: {
+  room: Room
+  onPing: (identity: string, x: number, y: number) => void
+}) {
+  const { room, onPing } = props
+  const pending = useRef<{ x: number; y: number }>(undefined)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+
+  function stop() {
+    clearTimeout(timer.current)
+    timer.current = undefined
+    pending.current = undefined
+  }
+  useEffect(() => stop, [])
+
+  function position(event: PointerEvent) {
+    const box = event.currentTarget.getBoundingClientRect()
+    const fraction = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 1e4) / 1e4
+    return {
+      x: fraction((event.clientX - box.left) / box.width),
+      y: fraction((event.clientY - box.top) / box.height),
+    }
+  }
+
+  // Sends at most 25 times a second, and always sends the final resting position.
+  function flush() {
+    timer.current = undefined
+    if (!pending.current) return
+    sendPointing(room, { type: 'move', ...pending.current })
+    pending.current = undefined
+    timer.current = setTimeout(flush, SEND_EVERY)
+  }
+
+  return (
+    <div
+      className="pointer-area"
+      onPointerMove={(event) => {
+        pending.current = position(event)
+        if (!timer.current) flush()
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return
+        const { x, y } = position(event)
+        sendPointing(room, { type: 'ping', x, y })
+        onPing(room.localParticipant.identity, x, y)
+      }}
+      onPointerLeave={() => {
+        stop()
+        sendPointing(room, { type: 'leave' })
+      }}
+    />
+  )
+}

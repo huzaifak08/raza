@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  createAudioAnalyser,
+  createLocalAudioTrack,
+  createLocalVideoTrack,
+  type LocalAudioTrack,
+  type LocalVideoTrack,
+} from 'livekit-client'
+import { errorText } from './api.ts'
+import { deviceErrorText } from './media.ts'
+
+export type Choices = {
+  name: string
+  camera: boolean
+  mic: boolean
+  cameraId: string
+  micId: string
+}
+
+function loadChoices(): Choices {
+  const fallback = { name: '', camera: true, mic: true, cameraId: '', micId: '' }
+  try {
+    return { ...fallback, ...JSON.parse(localStorage.getItem('raza-choices') ?? '{}') }
+  } catch {
+    return fallback
+  }
+}
+
+export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Promise<void> }) {
+  const [choices, setChoices] = useState(loadChoices)
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
+  const [cameraTrack, setCameraTrack] = useState<LocalVideoTrack>()
+  const [micTrack, setMicTrack] = useState<LocalAudioTrack>()
+  const [cameraError, setCameraError] = useState('')
+  const [micError, setMicError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const video = useRef<HTMLVideoElement>(null)
+  const meter = useRef<HTMLDivElement>(null)
+
+  const change = (part: Partial<Choices>) => setChoices((old) => ({ ...old, ...part }))
+  const { camera, cameraId, mic, micId } = choices
+
+  // Device names are only visible after permission is given, so this also runs once a track opens.
+  useEffect(() => {
+    const update = () => navigator.mediaDevices?.enumerateDevices().then(setDevices, () => {})
+    update()
+    navigator.mediaDevices?.addEventListener('devicechange', update)
+    return () => navigator.mediaDevices?.removeEventListener('devicechange', update)
+  }, [cameraTrack, micTrack])
+
+  useEffect(() => {
+    if (!camera) return
+    return openTrack(
+      () => createLocalVideoTrack({ deviceId: cameraId || undefined }),
+      setCameraTrack,
+      (e) => setCameraError(deviceErrorText(e, 'camera')),
+    )
+  }, [camera, cameraId])
+
+  useEffect(() => {
+    if (!mic) return
+    return openTrack(
+      () => createLocalAudioTrack({ deviceId: micId || undefined }),
+      setMicTrack,
+      (e) => setMicError(deviceErrorText(e, 'microphone')),
+    )
+  }, [mic, micId])
+
+  useEffect(() => {
+    const element = video.current
+    if (!cameraTrack || !element) return
+    cameraTrack.attach(element)
+    return () => void cameraTrack.detach(element)
+  }, [cameraTrack])
+
+  useEffect(() => {
+    if (!micTrack) return
+    const { calculateVolume, cleanup } = createAudioAnalyser(micTrack)
+    const timer = setInterval(() => {
+      meter.current?.style.setProperty('--level', String(Math.min(1, calculateVolume() * 1.5)))
+    }, 80)
+    return () => {
+      clearInterval(timer)
+      void cleanup()
+    }
+  }, [micTrack])
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      localStorage.setItem('raza-choices', JSON.stringify(choices))
+      await onJoin({ ...choices, name: choices.name.trim() })
+    } catch (e) {
+      setError(errorText(e))
+      setBusy(false)
+    }
+  }
+
+  const list = (kind: MediaDeviceKind) => devices.filter((d) => d.kind === kind && d.deviceId)
+
+  return (
+    <main className="page">
+      <form className="card wide" onSubmit={submit}>
+        <h1>Ready to join?</h1>
+        <div className="preview">
+          {camera && !cameraError ? (
+            <video ref={video} className="mirror" autoPlay playsInline muted />
+          ) : (
+            <span>{cameraError || 'Camera is off'}</span>
+          )}
+        </div>
+        <div className="row">
+          <Toggle
+            label="Camera"
+            on={camera}
+            onChange={(on) => {
+              setCameraError('')
+              change({ camera: on })
+            }}
+          />
+          <DeviceSelect
+            label="Camera to use"
+            devices={list('videoinput')}
+            value={cameraId}
+            onChange={(id) => {
+              setCameraError('')
+              change({ cameraId: id })
+            }}
+          />
+        </div>
+        <div className="row">
+          <Toggle
+            label="Microphone"
+            on={mic}
+            onChange={(on) => {
+              setMicError('')
+              change({ mic: on })
+            }}
+          />
+          <DeviceSelect
+            label="Microphone to use"
+            devices={list('audioinput')}
+            value={micId}
+            onChange={(id) => {
+              setMicError('')
+              change({ micId: id })
+            }}
+          />
+        </div>
+        {mic && !micError && <div className="meter" ref={meter} title="Microphone level" />}
+        {micError && <p className="error">{micError}</p>}
+        <label>
+          Your name
+          <input
+            required
+            maxLength={40}
+            autoComplete="name"
+            value={choices.name}
+            onChange={(e) => change({ name: e.target.value })}
+          />
+        </label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="primary" disabled={busy || !choices.name.trim()}>
+          {busy ? 'Joining…' : 'Join meeting'}
+        </button>
+      </form>
+    </main>
+  )
+}
+
+/** Opens a camera or microphone and returns the function that closes it again. */
+function openTrack<T extends LocalVideoTrack | LocalAudioTrack>(
+  create: () => Promise<T>,
+  onTrack: (track: T | undefined) => void,
+  onError: (error: unknown) => void,
+) {
+  let closed = false
+  let track: T | undefined
+  create().then(
+    (created) => {
+      if (closed) return created.stop()
+      track = created
+      onTrack(created)
+    },
+    (e) => {
+      if (!closed) onError(e)
+    },
+  )
+  return () => {
+    closed = true
+    track?.stop()
+    onTrack(undefined)
+  }
+}
+
+function Toggle(props: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="toggle">
+      <input type="checkbox" checked={props.on} onChange={(e) => props.onChange(e.target.checked)} />
+      {props.label}
+    </label>
+  )
+}
+
+function DeviceSelect(props: {
+  label: string
+  devices: MediaDeviceInfo[]
+  value: string
+  onChange: (id: string) => void
+}) {
+  const known = props.devices.some((d) => d.deviceId === props.value)
+  return (
+    <select
+      aria-label={props.label}
+      value={known ? props.value : ''}
+      onChange={(e) => props.onChange(e.target.value)}
+    >
+      <option value="">Default</option>
+      {props.devices
+        .filter((d) => d.deviceId !== 'default')
+        .map((d, i) => (
+          <option key={d.deviceId} value={d.deviceId}>{d.label || `Device ${i + 1}`}</option>
+        ))}
+    </select>
+  )
+}

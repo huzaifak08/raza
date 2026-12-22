@@ -1,0 +1,256 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  ConnectionState,
+  RoomEvent,
+  ScreenSharePresets,
+  Track,
+  type LocalTrack,
+  type Participant,
+  type Room,
+} from 'livekit-client'
+import { COLOURS, colourOf, deviceErrorText } from './media.ts'
+import { AudioView, VideoView } from './MediaViews.tsx'
+import type { Choices } from './PreJoin.tsx'
+import SharedScreen from './SharedScreen.tsx'
+import { useRoom } from './useRoom.ts'
+
+export default function Call({ room, choices }: { room: Room; choices: Choices }) {
+  useRoom(room)
+  const me = room.localParticipant
+  const [notice, setNotice] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [pip, setPip] = useState<Window>()
+  const started = useRef(false)
+
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    if (choices.mic) {
+      me.setMicrophoneEnabled(true).catch((e) => setNotice(deviceErrorText(e, 'microphone')))
+    }
+    if (choices.camera) {
+      me.setCameraEnabled(true).catch((e) => setNotice(deviceErrorText(e, 'camera')))
+    }
+  }, [me, choices])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(''), 6000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  useColour(room)
+
+  const remotes = [...room.remoteParticipants.values()].sort(
+    (a, b) => (a.joinedAt?.getTime() ?? 0) - (b.joinedAt?.getTime() ?? 0),
+  )
+  const people: Participant[] = [me, ...remotes]
+  // Two people can press Share at the same moment. Everyone then agrees on the lowest identity.
+  const presenter = people
+    .filter((p) => p.getTrackPublication(Track.Source.ScreenShare)?.track)
+    .sort((a, b) => (a.identity < b.identity ? -1 : 1))[0]
+  const mine = presenter === me
+  const cursorsOn = presenter?.attributes.cursors !== 'off'
+  const lostRace = !mine && !!me.getTrackPublication(Track.Source.ScreenShare)
+
+  useEffect(() => {
+    if (lostRace) void stopSharing(room)
+  }, [room, lostRace])
+
+  // The floating preview only makes sense while presenting.
+  useEffect(() => {
+    if (!mine) pip?.close()
+  }, [mine, pip])
+  useEffect(() => () => pip?.close(), [pip])
+
+  async function toggle(device: 'camera' | 'microphone') {
+    try {
+      if (device === 'camera') await me.setCameraEnabled(!me.isCameraEnabled)
+      else await me.setMicrophoneEnabled(!me.isMicrophoneEnabled)
+    } catch (e) {
+      setNotice(deviceErrorText(e, device))
+    }
+  }
+
+  async function share() {
+    setSharing(true)
+    let tracks: LocalTrack[] = []
+    try {
+      tracks = await me.createScreenTracks({
+        audio: true,
+        systemAudio: 'exclude', // whole-computer sound would echo everyone's voice back
+        selfBrowserSurface: 'exclude',
+        surfaceSwitching: 'include',
+        resolution: ScreenSharePresets.h1080fps15.resolution,
+        contentHint: 'detail',
+      })
+      const taken = [...room.remoteParticipants.values()].some((p) => p.isScreenShareEnabled)
+      if (taken) throw new Error('taken')
+      await me.setAttributes({ cursors: 'on' })
+      for (const track of tracks) await me.publishTrack(track)
+    } catch (e) {
+      for (const track of tracks) track.stop()
+      await stopSharing(room)
+      if (e instanceof Error && e.message === 'taken') {
+        setNotice('Someone else started sharing first.')
+      } else if (!(e instanceof Error && e.name === 'NotAllowedError')) {
+        setNotice('Could not share your screen.')
+      }
+    } finally {
+      setSharing(false)
+    }
+  }
+
+  async function floatPreview() {
+    try {
+      const opened = await window.documentPictureInPicture.requestWindow({ width: 480, height: 300 })
+      for (const node of document.querySelectorAll('style, link[rel="stylesheet"]')) {
+        opened.document.head.append(node.cloneNode(true))
+      }
+      opened.document.title = 'Raza preview'
+      opened.addEventListener('pagehide', () => setPip(undefined))
+      setPip(opened)
+    } catch {
+      setNotice('Could not open the floating preview.')
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setNotice('Could not copy. Copy the address from the address bar instead.')
+    }
+  }
+
+  const screen = presenter && (
+    <SharedScreen room={room} presenter={presenter} cursorsOn={cursorsOn} />
+  )
+
+  return (
+    <div className="call">
+      {room.state !== ConnectionState.Connected && (
+        <div className="banner" role="status">Connection lost. Reconnecting…</div>
+      )}
+      <div className={presenter ? 'content presenting' : 'content'}>
+        {screen}
+        <div className="tiles" data-count={people.length}>
+          {people.map((p) => (
+            <Tile key={p.identity} participant={p} me={p === me} sharing={p === presenter} />
+          ))}
+        </div>
+      </div>
+      {people.length === 1 && !presenter && (
+        <p className="hint">You are the only one here. Copy the link and send it to your team.</p>
+      )}
+      {notice && <div className="notice" role="alert">{notice}</div>}
+      <div className="controls">
+        <button aria-pressed={me.isMicrophoneEnabled} onClick={() => toggle('microphone')}>
+          {me.isMicrophoneEnabled ? 'Mute' : 'Unmute'}
+        </button>
+        <button aria-pressed={me.isCameraEnabled} onClick={() => toggle('camera')}>
+          {me.isCameraEnabled ? 'Stop camera' : 'Start camera'}
+        </button>
+        {mine ? (
+          <>
+            <button onClick={() => stopSharing(room)}>Stop sharing</button>
+            <button
+              onClick={() =>
+                me
+                  .setAttributes({ cursors: cursorsOn ? 'off' : 'on' })
+                  .catch(() => setNotice('Could not change cursors. Please try again.'))
+              }
+            >
+              {cursorsOn ? 'Turn cursors off' : 'Turn cursors on'}
+            </button>
+            {'documentPictureInPicture' in window && !pip && (
+              <button onClick={floatPreview}>Float preview</button>
+            )}
+          </>
+        ) : (
+          'getDisplayMedia' in (navigator.mediaDevices ?? {}) && (
+            <button
+              disabled={sharing || !!presenter}
+              title={presenter ? `${presenter.name} is sharing` : undefined}
+              onClick={share}
+            >
+              Share screen
+            </button>
+          )
+        )}
+        {!room.canPlaybackAudio && (
+          <button className="primary" onClick={() => room.startAudio()}>Turn on sound</button>
+        )}
+        <button onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button>
+        <button className="danger" onClick={() => room.disconnect()}>Leave</button>
+      </div>
+      {remotes.flatMap((p) =>
+        [...p.audioTrackPublications.values()].map(
+          (pub) => pub.audioTrack && <AudioView key={pub.trackSid} track={pub.audioTrack} />,
+        ),
+      )}
+      {pip && createPortal(<div className="pip">{screen}</div>, pip.document.body)}
+    </div>
+  )
+}
+
+async function stopSharing(room: Room) {
+  const me = room.localParticipant
+  for (const source of [Track.Source.ScreenShare, Track.Source.ScreenShareAudio]) {
+    const track = me.getTrackPublication(source)?.track
+    if (track) await me.unpublishTrack(track).catch(() => {})
+  }
+}
+
+/** Picks a colour nobody else has. If two people pick the same one, the higher identity moves. */
+function useColour(room: Room) {
+  useEffect(() => {
+    const me = room.localParticipant
+    let picked = me.attributes.colour
+    const pick = () => {
+      const others = [...room.remoteParticipants.values()]
+      const clash = others.some((p) => p.attributes.colour === picked && p.identity < me.identity)
+      if (picked && !clash) return
+      picked = COLOURS.find((c) => others.every((p) => p.attributes.colour !== c)) ?? COLOURS[0]
+      me.setAttributes({ colour: picked }).catch(() => {
+        picked = '' // try again at the next change
+      })
+    }
+    pick()
+    room.on(RoomEvent.ParticipantAttributesChanged, pick)
+    room.on(RoomEvent.ParticipantConnected, pick)
+    return () => {
+      room.off(RoomEvent.ParticipantAttributesChanged, pick)
+      room.off(RoomEvent.ParticipantConnected, pick)
+    }
+  }, [room])
+}
+
+function Tile(props: { participant: Participant; me: boolean; sharing: boolean }) {
+  const { participant, me, sharing } = props
+  const camera = participant.getTrackPublication(Track.Source.Camera)
+  const track = camera?.isMuted ? undefined : camera?.videoTrack
+  const colour = colourOf(participant)
+  return (
+    <div className={participant.isSpeaking ? 'tile speaking' : 'tile'}>
+      {track ? (
+        <VideoView track={track} className={me ? 'mirror' : ''} />
+      ) : (
+        <span className="avatar" style={{ background: colour }}>
+          {[...(participant.name ?? '?')][0]?.toUpperCase()}
+        </span>
+      )}
+      <span className="name">
+        <i style={{ background: colour }} />
+        {participant.name}
+        {me && ' (you)'}
+        {sharing && ' · sharing'}
+        {!participant.isMicrophoneEnabled && ' · muted'}
+      </span>
+    </div>
+  )
+}
