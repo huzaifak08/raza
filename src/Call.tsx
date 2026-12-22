@@ -1,6 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  mdiCheck,
+  mdiCursorDefault,
+  mdiLinkVariant,
+  mdiMicrophone,
+  mdiMicrophoneOff,
+  mdiMonitorOff,
+  mdiMonitorShare,
+  mdiPhoneHangup,
+  mdiPictureInPictureBottomRight,
+  mdiVideo,
+  mdiVideoOff,
+  mdiVolumeHigh,
+} from '@mdi/js'
+import {
   ConnectionState,
   RoomEvent,
   ScreenSharePresets,
@@ -9,6 +23,7 @@ import {
   type Participant,
   type Room,
 } from 'livekit-client'
+import { Icon, IconButton } from './IconButton.tsx'
 import { COLOURS, colourOf, deviceErrorText } from './media.ts'
 import { AudioView, VideoView } from './MediaViews.tsx'
 import type { Choices } from './PreJoin.tsx'
@@ -110,7 +125,7 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
   const canFloat = 'documentPictureInPicture' in window
   async function floatPreview() {
     try {
-      const opened = await window.documentPictureInPicture.requestWindow({ width: 480, height: 300 })
+      const opened = await window.documentPictureInPicture.requestWindow({ width: 320, height: 180 })
       for (const node of document.querySelectorAll('style, link[rel="stylesheet"]')) {
         opened.document.head.append(node.cloneNode(true))
       }
@@ -155,49 +170,79 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
       {mine && !pip && cursorsOn && (
         <p className="hint">
           Your team’s cursors show here in Raza, not on the tab or app you are sharing.
-          {canFloat && ' Click “Float preview” to keep them in view.'}
+          {canFloat && ' Use the small-window button to keep them in view.'}
         </p>
       )}
       {notice && <div className="notice" role="alert">{notice}</div>}
       <div className="controls">
-        <button aria-pressed={me.isMicrophoneEnabled} onClick={() => toggle('microphone')}>
-          {me.isMicrophoneEnabled ? 'Mute' : 'Unmute'}
-        </button>
-        <button aria-pressed={me.isCameraEnabled} onClick={() => toggle('camera')}>
-          {me.isCameraEnabled ? 'Stop camera' : 'Start camera'}
-        </button>
+        <IconButton
+          icon={me.isMicrophoneEnabled ? mdiMicrophone : mdiMicrophoneOff}
+          label={me.isMicrophoneEnabled ? 'Mute' : 'Unmute'}
+          className={me.isMicrophoneEnabled ? '' : 'off'}
+          onClick={() => toggle('microphone')}
+        />
+        <IconButton
+          icon={me.isCameraEnabled ? mdiVideo : mdiVideoOff}
+          label={me.isCameraEnabled ? 'Turn camera off' : 'Turn camera on'}
+          className={me.isCameraEnabled ? '' : 'off'}
+          onClick={() => toggle('camera')}
+        />
         {mine ? (
           <>
-            <button onClick={() => stopSharing(room)}>Stop sharing</button>
-            <button
+            <IconButton
+              icon={mdiMonitorOff}
+              label="Stop sharing"
+              className="active"
+              onClick={() => stopSharing(room)}
+            />
+            <IconButton
+              icon={mdiCursorDefault}
+              label={cursorsOn ? 'Turn cursors off' : 'Turn cursors on'}
+              className={cursorsOn ? '' : 'off'}
               onClick={() =>
                 me
                   .setAttributes({ cursors: cursorsOn ? 'off' : 'on' })
                   .catch(() => setNotice('Could not change cursors. Please try again.'))
               }
-            >
-              {cursorsOn ? 'Turn cursors off' : 'Turn cursors on'}
-            </button>
+            />
             {canFloat && !pip && (
-              <button onClick={floatPreview}>Float preview</button>
+              <IconButton
+                icon={mdiPictureInPictureBottomRight}
+                label="Float preview"
+                onClick={floatPreview}
+              />
             )}
           </>
         ) : (
           'getDisplayMedia' in (navigator.mediaDevices ?? {}) && (
-            <button
+            <IconButton
+              icon={mdiMonitorShare}
+              label="Share screen"
+              title={presenter ? `${presenter.name} is sharing` : 'Share screen'}
               disabled={sharing || !!presenter}
-              title={presenter ? `${presenter.name} is sharing` : undefined}
               onClick={share}
-            >
-              Share screen
-            </button>
+            />
           )
         )}
         {!room.canPlaybackAudio && (
-          <button className="primary" onClick={() => room.startAudio()}>Turn on sound</button>
+          <IconButton
+            icon={mdiVolumeHigh}
+            label="Turn on sound"
+            className="active"
+            onClick={() => room.startAudio()}
+          />
         )}
-        <button onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</button>
-        <button className="danger" onClick={() => room.disconnect()}>Leave</button>
+        <IconButton
+          icon={copied ? mdiCheck : mdiLinkVariant}
+          label={copied ? 'Copied' : 'Copy link'}
+          onClick={copyLink}
+        />
+        <IconButton
+          icon={mdiPhoneHangup}
+          label="Leave"
+          className="leave"
+          onClick={() => room.disconnect()}
+        />
       </div>
       {remotes.flatMap((p) =>
         [...p.audioTrackPublications.values()].map(
@@ -260,8 +305,12 @@ function Tile(props: { participant: Participant; me: boolean; sharing: boolean }
         {participant.name}
         {me && ' (you)'}
         {sharing && ' · sharing'}
-        {!participant.isMicrophoneEnabled && ' · muted'}
       </span>
+      {!participant.isMicrophoneEnabled && (
+        <span className="muted-mark" role="img" aria-label={`${participant.name} is muted`}>
+          <Icon path={mdiMicrophoneOff} />
+        </span>
+      )}
     </div>
   )
 }

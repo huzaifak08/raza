@@ -6,7 +6,9 @@ import {
   type LocalAudioTrack,
   type LocalVideoTrack,
 } from 'livekit-client'
+import { mdiMicrophone, mdiMicrophoneOff, mdiVideo, mdiVideoOff } from '@mdi/js'
 import { errorText } from './api.ts'
+import { Icon, IconButton } from './IconButton.tsx'
 import { deviceErrorText } from './media.ts'
 
 export type Choices = {
@@ -18,9 +20,10 @@ export type Choices = {
 }
 
 function loadChoices(): Choices {
-  const fallback = { name: '', camera: true, mic: true, cameraId: '', micId: '' }
+  const fallback = { name: '', camera: false, mic: true, cameraId: '', micId: '' }
   try {
-    return { ...fallback, ...JSON.parse(localStorage.getItem('raza-choices') ?? '{}') }
+    // The camera always starts off, whatever was chosen last time.
+    return { ...fallback, ...JSON.parse(localStorage.getItem('raza-choices') ?? '{}'), camera: false }
   } catch {
     return fallback
   }
@@ -111,35 +114,29 @@ export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Prom
           ) : (
             <span>{cameraError || 'Camera is off'}</span>
           )}
+          <div className="preview-controls">
+            <IconButton
+              icon={mic ? mdiMicrophone : mdiMicrophoneOff}
+              label={mic ? 'Mute' : 'Unmute'}
+              className={mic ? '' : 'off'}
+              onClick={() => {
+                setMicError('')
+                change({ mic: !mic })
+              }}
+            />
+            <IconButton
+              icon={camera ? mdiVideo : mdiVideoOff}
+              label={camera ? 'Turn camera off' : 'Turn camera on'}
+              className={camera ? '' : 'off'}
+              onClick={() => {
+                setCameraError('')
+                change({ camera: !camera })
+              }}
+            />
+          </div>
         </div>
-        <div className="row">
-          <Toggle
-            label="Camera"
-            on={camera}
-            onChange={(on) => {
-              setCameraError('')
-              change({ camera: on })
-            }}
-          />
-          <DeviceSelect
-            label="Camera to use"
-            devices={list('videoinput')}
-            value={cameraId}
-            onChange={(id) => {
-              setCameraError('')
-              change({ cameraId: id })
-            }}
-          />
-        </div>
-        <div className="row">
-          <Toggle
-            label="Microphone"
-            on={mic}
-            onChange={(on) => {
-              setMicError('')
-              change({ mic: on })
-            }}
-          />
+        <div className="devices">
+          <Icon path={mdiMicrophone} />
           <DeviceSelect
             label="Microphone to use"
             devices={list('audioinput')}
@@ -147,6 +144,16 @@ export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Prom
             onChange={(id) => {
               setMicError('')
               change({ micId: id })
+            }}
+          />
+          <Icon path={mdiVideo} />
+          <DeviceSelect
+            label="Camera to use"
+            devices={list('videoinput')}
+            value={cameraId}
+            onChange={(id) => {
+              setCameraError('')
+              change({ cameraId: id })
             }}
           />
         </div>
@@ -194,15 +201,6 @@ function openTrack<T extends LocalVideoTrack | LocalAudioTrack>(
     track?.stop()
     onTrack(undefined)
   }
-}
-
-function Toggle(props: { label: string; on: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <label className="toggle">
-      <input type="checkbox" checked={props.on} onChange={(e) => props.onChange(e.target.checked)} />
-      {props.label}
-    </label>
-  )
 }
 
 function DeviceSelect(props: {
