@@ -69,7 +69,7 @@ jobs:
         run: |
           curl -fsSL -o livekit.zip "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_windows_amd64.zip"
           echo "$LIVEKIT_SHA256  livekit.zip" | sha256sum -c
-          unzip -q livekit.zip -d "$RUNNER_TEMP/livekit"
+          7z x -y -bso0 livekit.zip "-o$RUNNER_TEMP/livekit"
           npm ci
           npm run build
           npm install --no-save playwright
