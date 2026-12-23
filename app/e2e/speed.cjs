@@ -1,6 +1,6 @@
 // How smooth and how late the shared screen is for viewers: a scrolling page that contains the time is
 // shared by the app, and read back from the video on the website. Chrome sharing on the
-// website is measured too, and the app once more on a single processor core.
+// website is measured too, and the app also with fewer processor cores.
 // Usage: node app/e2e/speed.cjs <raza.exe> <livekit-server.exe>
 const assert = require('node:assert')
 const { execFileSync } = require('node:child_process')
@@ -74,7 +74,7 @@ test(async () => {
   const moving = await (await screen.newContext({ viewport: null })).newPage()
   await moving.goto(`data:text/html;charset=utf-8,${encodeURIComponent(MOVING)}`)
 
-  for (const who of ['chrome', 'app, first start', 'app', 'app on one core']) {
+  for (const who of ['chrome', 'app, first start', 'app', 'app on two cores', 'app on one core']) {
     const link = await createMeeting()
     const viewer = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage()
     await joinOnWebsite(viewer, link, 'Bina')
@@ -90,8 +90,8 @@ test(async () => {
         sharer = { stop: () => page.context().close() }
       } else {
         const started = await startApp(app, link)
-        if (who.includes('one core')) {
-          execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${started.child.pid}).ProcessorAffinity = 1`])
+        if (who.includes(' core')) {
+          execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${started.child.pid}).ProcessorAffinity = ${who.includes('two') ? 3 : 1}`])
         }
         sharer = { stop: () => started.child.kill() }
       }
@@ -103,9 +103,9 @@ test(async () => {
         await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState } })
         await sleep(300)
       }
-      // The first start on a new machine is so busy that WebRTC believes the connection is slow. It
-      // corrects that by itself, in about 20 seconds.
-      await sleep(who.includes('first') ? 31_000 : 6000)
+      // When the computer is very busy at the start (first start on a new machine, a single core),
+      // WebRTC believes the connection is slow. It corrects that by itself, in about 20 seconds.
+      await sleep(/first|one core/.test(who) ? 31_000 : 6000)
       const height = await moving.evaluate(() => innerHeight)
       const [result, smallResult] = await Promise.all([watch(viewer, 9000, height), watch(small, 9000, height)])
       console.log(`\nspeed ${who}, small copy ${JSON.stringify(smallResult)}`)
