@@ -14,6 +14,10 @@ import 'screen_quality.dart';
 const _colours = ['#e5484d', '#0b8bd9', '#2b9a66', '#c2570c', '#8e4ec6'];
 const _noColour = '#6b7280';
 
+/// At first WebRTC finds out how fast the connection is. Allowed more in the middle of that, it stays
+/// slow for a long time.
+const _settled = Duration(seconds: 2);
+
 /// One call: joining, sharing a screen, and passing the team's cursors on to Windows.
 class Meeting extends ChangeNotifier {
   Meeting({this.cursorsInVideo = false, this.log});
@@ -33,6 +37,7 @@ class Meeting extends ChangeNotifier {
   late final EventsListener<RoomEvent> _events = _room.createListener();
   LocalTrackPublication? _shared;
   int _bitrate = 0;
+  Stopwatch _sharingFor = Stopwatch();
   bool _guessed = false; // _bitrate, because somebody's speed was not known yet
   bool _busy = false;
   String? _colour;
@@ -166,6 +171,9 @@ class Meeting extends ChangeNotifier {
         'hiddenFromVideo': hidden,
         'bitrate': _bitrate,
       });
+      _sharingFor = Stopwatch()..start();
+      await _adjust(first: true);
+      Timer(_settled, _adjust);
     } catch (error) {
       log?.call({'event': 'share-failed', 'error': '$error'});
       await track?.stop();
@@ -184,25 +192,31 @@ class Meeting extends ChangeNotifier {
   /// Sends less if a viewer turns out to be slower. Sends more only once the last one has measured
   /// for the first time: later speeds, measured while the screen is still, say too little about what
   /// happens when it moves.
-  Future<void> _adjust() async {
+  ///
+  /// The [first] time, right after sharing started, repeats LiveKit's request to keep the full size,
+  /// which WebRTC refused for the reasons below.
+  Future<void> _adjust({bool first = false}) async {
     final sender = _shared?.track?.sender;
     if (sender == null) return;
     final speeds = _speeds;
     final bitrate = screenBitrate(speeds, now: _bitrate);
-    final mayGrow = _guessed && !speeds.contains(null);
-    if (bitrate == _bitrate || bitrate > _bitrate && !mayGrow) return;
-    _guessed = speeds.contains(null);
-    _bitrate = bitrate;
+    final mayGrow = _guessed && !speeds.contains(null) && _sharingFor.elapsed >= _settled;
+    if (bitrate < _bitrate || bitrate > _bitrate && mayGrow) {
+      _guessed = speeds.contains(null);
+      _bitrate = bitrate;
+    } else if (!first) {
+      return;
+    }
     final parameters = sender.parameters;
     for (final encoding in parameters.encodings ?? const []) {
-      encoding.maxBitrate = bitrate;
+      encoding.maxBitrate = _bitrate;
       // WebRTC refuses all changes because of these two: out of date since the call was set up, and
       // empty instead of missing.
       encoding.ssrc = null;
       if (encoding.scalabilityMode?.isEmpty ?? false) encoding.scalabilityMode = null;
     }
     final done = await sender.setParameters(parameters);
-    log?.call({'event': 'bitrate', 'bitrate': bitrate, 'done': done});
+    log?.call({'event': 'bitrate', 'bitrate': _bitrate, 'done': done});
   }
 
   Future<void> stopSharing() => _whileBusy(() async {

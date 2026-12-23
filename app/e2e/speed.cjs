@@ -74,7 +74,8 @@ test(async () => {
   const moving = await (await screen.newContext({ viewport: null })).newPage()
   await moving.goto(`data:text/html;charset=utf-8,${encodeURIComponent(MOVING)}`)
 
-  for (const who of ['chrome', 'app', 'app on one core']) {
+  // Several times, because a share can start badly now and then.
+  for (const who of ['chrome', 'app', 'app again', 'app once more', 'app on one core']) {
     const link = await createMeeting()
     const viewer = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage()
     await joinOnWebsite(viewer, link, 'Bina')
@@ -93,7 +94,13 @@ test(async () => {
         if (who.includes('one core')) {
           execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${started.child.pid}).ProcessorAffinity = 1`])
         }
-        sharer = { stop: () => started.child.kill() }
+        sharer = {
+          stop: () => {
+            const sent = started.events().filter((e) => 'bitrate' in e)
+            console.log(`\nspeed ${who} sent up to`, sent.map((e) => `${e.bitrate / 1e6} Mbps ${e.done ?? ''}`).join(', '))
+            started.child.kill()
+          },
+        }
       }
       await viewer.waitForFunction(() => document.querySelector('.picture video')?.videoWidth > 0)
       // In front of the app and of the sharing Chrome window.
