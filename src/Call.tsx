@@ -35,6 +35,7 @@ import Duration from './Duration.tsx'
 import { Icon, IconButton } from './IconButton.tsx'
 import InviteDialog from './InviteDialog.tsx'
 import { COLOURS, colourOf, deviceErrorText, mirrorClass } from './media.ts'
+import { encodeSimply, screenPublishOptions } from './screenQuality.ts'
 import { AudioView, VideoView } from './MediaViews.tsx'
 import type { Choices } from './PreJoin.tsx'
 import SharedScreen from './SharedScreen.tsx'
@@ -146,7 +147,10 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
       const taken = [...room.remoteParticipants.values()].some((p) => p.isScreenShareEnabled)
       if (taken) throw new Error('taken')
       await me.setAttributes({ cursors: 'on' })
-      for (const track of tracks) await me.publishTrack(track)
+      for (const track of tracks) {
+        await me.publishTrack(track, screenPublishOptions(track))
+        await encodeSimply(track)
+      }
     } catch (e) {
       for (const track of tracks) track.stop()
       await stopSharing(room)

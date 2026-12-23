@@ -13,12 +13,16 @@ import 'pointing.dart';
 const _colours = ['#e5484d', '#0b8bd9', '#2b9a66', '#c2570c', '#8e4ec6'];
 const _noColour = '#6b7280';
 
-/// Smooth and sharp on a page that scrolls (e2e/speed.cjs). The usual second, smaller copy for slow
-/// viewers and the usual 2.5 Mbps left only 5 pictures per second. A still screen needs far less than
-/// this, and on a slow connection the picture gets smaller instead of stopping.
+/// Must stay the same as src/screenQuality.ts, which explains the numbers. Windows does not tell
+/// LiveKit the size of the screen, so it assumes 1920x1080: 960x540 means half of the real size.
 const _screenQuality = VideoPublishOptions(
-  simulcast: false,
   screenShareEncoding: VideoEncoding(maxFramerate: 15, maxBitrate: 4000 * 1000),
+  screenShareSimulcastLayers: [
+    VideoParameters(
+      dimensions: VideoDimensions(960, 540),
+      encoding: VideoEncoding(maxFramerate: 12, maxBitrate: 700 * 1000),
+    ),
+  ],
 );
 
 /// One call: joining, sharing a screen, and passing the team's cursors on to Windows.
@@ -159,6 +163,7 @@ class Meeting extends ChangeNotifier {
         ScreenShareCaptureOptions(sourceId: screen.id, maxFrameRate: 15),
       );
       _shared = await _me!.publishVideoTrack(track, publishOptions: _screenQuality);
+      await _encodeSimply(track);
       log?.call({'event': 'sharing', 'screen': screen.id, 'hiddenFromVideo': hidden});
     } catch (error) {
       log?.call({'event': 'share-failed', 'error': '$error'});
@@ -167,6 +172,17 @@ class Meeting extends ChangeNotifier {
       throw const RazaException('Could not share your screen.');
     }
   });
+
+  /// Turns off the layered mode, which LiveKit has no option for.
+  Future<void> _encodeSimply(LocalVideoTrack track) async {
+    final sender = track.sender;
+    if (sender == null) return;
+    final parameters = sender.parameters;
+    for (final encoding in parameters.encodings ?? const []) {
+      encoding.scalabilityMode = 'L1T1';
+    }
+    if (!await sender.setParameters(parameters)) log?.call({'event': 'encoding-refused'});
+  }
 
   Future<void> stopSharing() => _whileBusy(() async {
     final shared = _shared;

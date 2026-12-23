@@ -4,7 +4,6 @@ import {
   DisconnectReason,
   Room,
   RoomEvent,
-  ScreenSharePresets,
 } from 'livekit-client'
 import { errorText, joinMeeting } from './api.ts'
 import Call from './Call.tsx'
@@ -32,7 +31,6 @@ export default function Meeting({ id }: { id: string }) {
       dynacast: true,
       videoCaptureDefaults: { deviceId: choices.cameraId || undefined },
       audioCaptureDefaults: { deviceId: choices.micId || undefined },
-      publishDefaults: { screenShareEncoding: ScreenSharePresets.h1080fps15.encoding },
     })
     try {
       await room.connect(url, token)

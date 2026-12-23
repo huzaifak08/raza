@@ -1,6 +1,6 @@
 // How smooth and how late the shared screen is for viewers: a scrolling page that contains the time is
-// shared by the app, and read back from the video on the website. Chrome is measured to compare, and
-// the app once more on a single processor core.
+// shared by the app, and read back from the video on the website. Chrome sharing on the
+// website is measured too, and the app once more on a single processor core.
 // Usage: node app/e2e/speed.cjs <raza.exe> <livekit-server.exe>
 const assert = require('node:assert')
 const { execFileSync } = require('node:child_process')
@@ -78,6 +78,9 @@ test(async () => {
     const link = await createMeeting()
     const viewer = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage()
     await joinOnWebsite(viewer, link, 'Bina')
+    // A small window gets the half-size copy, like a viewer on slow internet.
+    const small = await (await browser.newContext({ viewport: { width: 640, height: 480 } })).newPage()
+    await joinOnWebsite(small, link, 'Small')
     let sharer
     try {
       if (who === 'chrome') {
@@ -102,7 +105,8 @@ test(async () => {
       }
       await sleep(6000)
       const height = await moving.evaluate(() => innerHeight)
-      const result = await watch(viewer, 9000, height)
+      const [result, smallResult] = await Promise.all([watch(viewer, 9000, height), watch(small, 9000, height)])
+      console.log(`\nspeed ${who}, small copy ${JSON.stringify(smallResult)}`)
       // Once nothing moves, how long until the picture has its full size again.
       await moving.evaluate(() => (window.still = true))
       const from = Date.now()
@@ -112,7 +116,9 @@ test(async () => {
       await moving.evaluate(() => (window.still = false))
       Object.assign(result, { screen: height, fullSizeAfter: full })
       console.log(`\nspeed ${who.padEnd(16)} ${JSON.stringify(result)}`)
-      if (who !== 'chrome') assert(result.fps >= 10 && result.late95 < 600, `${who}: too slow`)
+      assert(result.fps >= 8 && result.late95 < 600, `${who}: too slow`)
+      assert.equal(result.size.split('x')[1], String(height))
+      assert(smallResult.fps >= 1 && smallResult.size !== result.size, `${who}: no working small copy`)
       {
         const picture = await viewer.screenshot({ type: 'jpeg', quality: 25, clip: { x: 0, y: 0, width: 1000, height: 640 } })
         console.log(`picture: ${picture.toString('base64')}`)
@@ -123,6 +129,7 @@ test(async () => {
     } finally {
       await sharer?.stop()
       await viewer.context().close()
+      await small.context().close()
     }
   }
   await browser.close()

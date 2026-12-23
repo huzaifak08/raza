@@ -17,6 +17,7 @@ See README.md for commands and layout.
 
 - Create and join by link, with a camera and mic check
 - Camera, mic, one screen share at a time, chat, email invites
+- The shared screen is sent as a sharp copy (up to 4 Mbps) and a half-size one for slow viewers. The numbers were measured; do not change them without `app/e2e/speed.cjs` (`src/screenQuality.ts`, the same in `app/lib/meeting.dart`)
 - Named, coloured cursors on the shared screen only, positioned relative to the video picture
 - Click to ping, cursors fade when idle, presenter can turn them off
 - Presenter sees cursors in the app tab or a floating preview, not over other apps
