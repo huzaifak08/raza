@@ -460,6 +460,8 @@ dialog p { overflow-wrap: anywhere; }
   box-shadow: 0 8px 32px #0009;
   font-size: 0.9rem;
 }
+/* The person's own colour, a little lighter so it is easy to read on the dark background. */
+.peek b { margin-right: 0.25rem; color: color-mix(in srgb, var(--name) 75%, #fff); }
 @media (hover: hover) { button.peek:hover:not(:disabled) { background: var(--button); } }
 .pip .peek { bottom: 0.5rem; right: 0.5rem; padding: 0.5rem 0.75rem; }
 

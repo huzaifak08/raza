@@ -211,7 +211,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
 
   const peek = chat.peek && (
     <button type="button" className="peek" onClick={() => chat.setOpen(true)}>
-      <b>{chat.peek.name}</b> <span dir="auto">{chat.peek.text}</span>
+      <b style={{ '--name': chat.peek.colour } as React.CSSProperties}>{chat.peek.name}</b> <span dir="auto">{chat.peek.text}</span>
     </button>
   )
 
