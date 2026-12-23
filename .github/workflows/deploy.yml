@@ -60,5 +60,10 @@ jobs:
 
       - name: Check the live site
         run: |
-          curl -fsS --retry 3 https://raza.huzaifakhan.com/ | cmp - dist/index.html
+          # The host sometimes answers with a page of its own at first. Show it if it stays.
+          for attempt in 1 2 3 4 5; do
+            curl -fsS --retry 3 -o live.html https://raza.huzaifakhan.com/ && cmp live.html dist/index.html && break
+            if [ "$attempt" = 5 ]; then head -c 1500 live.html; exit 1; fi
+            sleep 10
+          done
           curl -fsS --retry 3 https://raza.huzaifakhan.com/api/health.php | grep -q '"ok":true'
