@@ -1,0 +1,126 @@
+// How smooth and how late the shared screen is for viewers: a moving page that contains the time is
+// shared by the app and by Chrome, and read back from the video on the website.
+// Usage: node app/e2e/speed.cjs <raza.exe> <livekit-server.exe> [settings to try]...
+const { chromium } = require('playwright')
+const { sleep, startServers, test, createMeeting, joinOnWebsite, startApp } = require('./setup.cjs')
+
+const [, , app, livekit, ...tries] = process.argv
+const BITS = 20
+const media = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
+
+// The time as black and white blocks at the top, moving text below.
+const MOVING = `<body style="margin:0;overflow:hidden;background:#fff;font:15px Segoe UI"><canvas id=c height=48 style="display:block"></canvas><div id=t style="will-change:transform;columns:3"></div><script>
+t.textContent = Array.from({ length: 6000 }, (_, i) => 'word' + (i * 7919) % 9973).join(' ')
+c.width = innerWidth; const g = c.getContext('2d')
+;(function draw() {
+  const now = Date.now(), w = innerWidth / ${BITS}
+  for (let i = 0; i < ${BITS}; i++) { g.fillStyle = (now >> i) & 1 ? '#fff' : '#000'; g.fillRect(i * w, 0, w + 1, 48) }
+  t.style.transform = 'translateY(' + (-(now / 4) % 600) + 'px)'
+  requestAnimationFrame(draw)
+})()</script>`
+
+const watch = (viewer, ms) =>
+  viewer.evaluate(
+    ([ms, BITS]) =>
+      new Promise((resolve) => {
+        const video = document.querySelector('.picture video')
+        const canvas = document.createElement('canvas')
+        const context = canvas.getContext('2d', { willReadFrequently: true })
+        const frames = []
+        const end = performance.now() + ms
+        const onFrame = () => {
+          const now = Date.now()
+          canvas.width = video.videoWidth
+          canvas.height = 1
+          context.drawImage(video, 0, Math.round((20 / screenHeight) * video.videoHeight), video.videoWidth, 1, 0, 0, video.videoWidth, 1)
+          let sent = 0
+          for (let i = 0; i < BITS; i++) {
+            const x = Math.floor(((i + 0.5) * video.videoWidth) / BITS)
+            if (context.getImageData(x, 0, 1, 1).data[0] > 127) sent |= 1 << i
+          }
+          const late = ((now & ((1 << BITS) - 1)) - sent + (1 << BITS)) % (1 << BITS)
+          frames.push({ now, sent, late })
+          if (performance.now() < end) video.requestVideoFrameCallback(onFrame)
+        }
+        const screenHeight = 1080
+        video.requestVideoFrameCallback(onFrame)
+        setTimeout(() => {
+          const real = frames.filter((f, i) => f.late < 20000 && f.sent !== frames[i - 1]?.sent)
+          const late = real.map((f) => f.late).sort((a, b) => a - b)
+          const gaps = real.slice(1).map((f, i) => f.now - real[i].now).sort((a, b) => a - b)
+          resolve({
+            size: `${video.videoWidth}x${video.videoHeight}`,
+            fps: +(real.length / (ms / 1000)).toFixed(1),
+            late: late[late.length >> 1],
+            late95: late[Math.floor(late.length * 0.95)],
+            longestStop: gaps.at(-1),
+            unreadable: frames.filter((f) => f.late >= 20000).length,
+          })
+        }, ms + 200)
+      }),
+    [ms, BITS],
+  )
+
+const short = (events) => {
+  const last = (type) => events.filter((e) => e.type === type)
+  const pick = (e, keys) => Object.fromEntries(keys.filter((k) => e?.[k] != null).map((k) => [k, e[k]]))
+  return JSON.stringify({
+    source: pick(last('media-source').at(-1), ['width', 'height', 'framesPerSecond']),
+    sent: last('outbound-rtp').slice(-2).map((e) =>
+      pick(e, ['rid', 'frameWidth', 'frameHeight', 'framesPerSecond', 'framesEncoded', 'totalEncodeTime', 'targetBitrate', 'bytesSent', 'encoderImplementation', 'qualityLimitationReason', 'qualityLimitationDurations', 'active', 'hugeFramesSent']),
+    ),
+    connection: pick(last('candidate-pair').findLast((e) => e.nominated) ?? {}, ['availableOutgoingBitrate', 'currentRoundTripTime']),
+  })
+}
+
+test(async () => {
+  await startServers(livekit)
+  const browser = await chromium.launch({ args: media })
+  const screen = await chromium.launch({
+    headless: false,
+    args: [...media, '--auto-select-desktop-capture-source=Entire screen', '--start-fullscreen', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
+  })
+  const moving = await (await screen.newContext({ viewport: null })).newPage()
+
+  for (const settings of ['chrome', ...tries]) {
+    const link = await createMeeting()
+    const viewer = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage()
+    await joinOnWebsite(viewer, link, 'Bina')
+    let sharer
+    try {
+      if (settings === 'chrome') {
+        const page = await (await screen.newContext({ viewport: null })).newPage()
+        await joinOnWebsite(page, link, 'Chrome')
+        await page.getByRole('button', { name: 'Share screen' }).click()
+        sharer = { stop: () => page.context().close(), events: () => [] }
+      } else {
+        const started = await startApp(app, link, [`--try=${settings}`])
+        sharer = { stop: () => started.child.kill(), events: started.events }
+      }
+      await viewer.waitForFunction(() => document.querySelector('.picture video')?.videoWidth > 0)
+      await moving.setContent(MOVING)
+      await moving.bringToFront()
+      const session = await moving.context().newCDPSession(moving)
+      const { windowId } = await session.send('Browser.getWindowForTarget')
+      await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } })
+      await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } })
+      await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'fullscreen' } })
+      await sleep(6000)
+      const result = await watch(viewer, 9000)
+      console.log(`speed ${settings.padEnd(18)} ${JSON.stringify(result)}`)
+      console.log(`      ${short(sharer.events())}`)
+      if (settings === 'chrome' || settings === tries[0]) {
+        const picture = await viewer.screenshot({ type: 'jpeg', quality: 25 })
+        console.log(`picture: ${picture.toString('base64')}`)
+      }
+    } catch (error) {
+      console.log(`speed ${settings} failed`, error.message.slice(0, 400))
+      process.exitCode = 1
+    } finally {
+      await sharer?.stop()
+      await viewer.context().close()
+    }
+  }
+  await browser.close()
+  await screen.close()
+})

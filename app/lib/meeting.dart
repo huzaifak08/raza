@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart'
     show DesktopCapturerSource, SourceType, desktopCapturer;
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc show StatsReport;
 import 'package:livekit_client/livekit_client.dart';
 
 import 'api.dart';
@@ -15,7 +16,9 @@ const _noColour = '#6b7280';
 
 /// One call: joining, sharing a screen, and passing the team's cursors on to Windows.
 class Meeting extends ChangeNotifier {
-  Meeting({this.cursorsInVideo = false, this.log});
+  Meeting({this.cursorsInVideo = false, this.log, this.tryOut = const []});
+
+  final List<String> tryOut;
 
   /// Only for the automatic test: lets the viewers' video show the cursors.
   final bool cursorsInVideo;
@@ -148,9 +151,26 @@ class Meeting extends ChangeNotifier {
       // cursors are in the video already.
       await _set({'cursors': 'on', 'overlay': hidden ? 'off' : '0,0,1,1'});
       track = await LocalVideoTrack.createScreenShareTrack(
-        ScreenShareCaptureOptions(sourceId: screen.id, maxFrameRate: 15),
+        ScreenShareCaptureOptions(
+          sourceId: screen.id,
+          maxFrameRate: tryOut.contains('30')
+              ? 30
+              : tryOut.contains('20')
+              ? 20
+              : 15,
+        ),
       );
-      _shared = await _me!.publishVideoTrack(track);
+      _shared = await _me!.publishVideoTrack(
+        track,
+        publishOptions: VideoPublishOptions(
+          videoCodec: ['h264', 'vp9', 'av1'].firstWhere(tryOut.contains, orElse: () => 'vp8'),
+          simulcast: !tryOut.contains('single'),
+          screenShareEncoding: tryOut.contains('30')
+              ? VideoParametersPresets.screenShareH1080FPS30.encoding
+              : null,
+        ),
+      );
+      if (log != null) unawaited(_logStats(track));
       log?.call({'event': 'sharing', 'screen': screen.id, 'hiddenFromVideo': hidden});
     } catch (error) {
       log?.call({'event': 'share-failed', 'error': '$error'});
@@ -159,6 +179,22 @@ class Meeting extends ChangeNotifier {
       throw const RazaException('Could not share your screen.');
     }
   });
+
+  Future<void> _logStats(LocalVideoTrack track) async {
+    while (sharing) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+      final wanted = {'outbound-rtp', 'media-source', 'candidate-pair'};
+      for (final report in await track.sender?.getStats() ?? const <rtc.StatsReport>[]) {
+        if (wanted.contains(report.type)) {
+          log?.call({
+            'event': 'stats',
+            'type': report.type,
+            ...report.values.cast<String, Object?>(),
+          });
+        }
+      }
+    }
+  }
 
   Future<void> stopSharing() => _whileBusy(() async {
     final shared = _shared;

@@ -65,20 +65,51 @@ jobs:
           path: app/build/windows/x64/runner/Release
           if-no-files-found: error
 
-      - name: Test a real call
+  test:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: call
+            run: node app/e2e/windows.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: speed
+            run: |
+              powershell -c "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
+              node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe vp8 single 30 single,30 h264,single
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: raza-windows-test
+          path: app-build
+
+      - name: Prepare
         run: |
           curl -fsSL -o livekit.zip "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_windows_amd64.zip"
           echo "$LIVEKIT_SHA256  livekit.zip" | sha256sum -c
-          7z x -y -bso0 livekit.zip "-o$RUNNER_TEMP/livekit"
+          7z x -y -bso0 livekit.zip -olivekit
           npm ci
           npm run build
           npm install --no-save playwright
-          npx playwright install chromium
-          node app/e2e/windows.cjs app/build/windows/x64/runner/Release/raza.exe "$RUNNER_TEMP/livekit/livekit-server.exe"
+          npx playwright install chromium > /dev/null
+
+      - name: Test ${{ matrix.name }}
+        run: ${{ matrix.run }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: test-pictures
+          name: test-pictures-${{ matrix.name }}
           path: viewer-*.png
           if-no-files-found: ignore

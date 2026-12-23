@@ -1,64 +1,25 @@
 // A real call on Windows between the app and the Raza website, against a local LiveKit server.
 // Usage: node app/e2e/windows.cjs <raza.exe> <livekit-server.exe>, from the repository root, with
-// `dist` built and Playwright installed. Writes config.php, so it refuses to run if there is one.
-const { spawn, execFileSync } = require('node:child_process')
+// `dist` built and Playwright installed.
+const { execFileSync } = require('node:child_process')
 const assert = require('node:assert')
-const fs = require('node:fs')
 const os = require('node:os')
-const path = require('node:path')
 const { chromium } = require('playwright')
+const { sleep, until, startServers, test, createMeeting, joinOnWebsite, startApp } = require('./setup.cjs')
 
 const [, , app, livekit] = process.argv
-const WEB = 'http://localhost:8088'
-const PASSWORD = 'only for this test'
-const SECRET = 'x'.repeat(40)
-const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'raza-'))
-const started = []
-const start = (file, args) => {
-  const child = spawn(file, args, { stdio: ['ignore', 'inherit', 'inherit'] })
-  started.push(child)
-  return child
-}
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const until = async (what, check, ms = 30_000) => {
-  for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
-    const result = await check()
-    if (result) return result
-  }
-  throw new Error(`Timed out: ${what}`)
-}
 const ok = (text) => console.log(`ok   ${text}`)
 const cpuSeconds = (pid) =>
   Number(execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${pid}).CPU`]).toString())
 
 async function run(browser, inVideo) {
   console.log(inVideo ? '\n== Cursors allowed in the video' : '\n== Cursors hidden from the video')
-  const { meeting } = await fetch(`${WEB}/api/create.php`, {
-    method: 'POST',
-    body: JSON.stringify({ password: PASSWORD }),
-  }).then((r) => r.json())
-  const link = `${WEB}/m/${meeting}`
-
+  const link = await createMeeting()
   const viewer = await (await browser.newContext({ viewport: { width: 1300, height: 900 } })).newPage()
-  await viewer.goto(link)
-  await viewer.getByLabel('Your name').fill('Bina')
-  await viewer.getByRole('button', { name: 'Join meeting' }).click()
-  await viewer.getByRole('button', { name: 'Leave' }).waitFor()
+  await joinOnWebsite(viewer, link, 'Bina')
 
-  const logFile = path.join(folder, `app-${inVideo}.log`)
-  const args = [`--link=${link}`, '--name=App', '--share', `--log=${logFile}`]
-  if (inVideo) args.push('--cursors-in-video')
-  const process = start(app, args)
-  const events = () =>
-    fs.existsSync(logFile)
-      ? fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
-      : []
+  const { child, events, shared } = await startApp(app, link, inVideo ? ['--cursors-in-video'] : [])
   try {
-    const shared = await until('the app shares', () => {
-      const failed = events().find((e) => /failed/.test(e.event))
-      if (failed) throw new Error(JSON.stringify(failed))
-      return events().find((e) => e.event === 'sharing')
-    })
     console.log(JSON.stringify(shared))
     await viewer.waitForFunction(() => document.querySelector('.picture video')?.videoWidth > 0)
     await sleep(4000)
@@ -150,12 +111,12 @@ async function run(browser, inVideo) {
       ok(`movement reaches the app in ${delays[15]} ms (slowest ${delays.at(-1)} ms), same computer`)
 
       const measure = async (moving) => {
-        const [cpu, at] = [cpuSeconds(process.pid), Date.now()]
+        const [cpu, at] = [cpuSeconds(child.pid), Date.now()]
         while (Date.now() - at < 8000) {
           if (moving) await point(0.2 + Math.random() * 0.6, 0.5, 3)
           else await sleep(200)
         }
-        return ((cpuSeconds(process.pid) - cpu) / ((Date.now() - at) / 1000)) * 100
+        return ((cpuSeconds(child.pid) - cpu) / ((Date.now() - at) / 1000)) * 100
       }
       const [still, moving] = [await measure(false), await measure(true)]
       console.log(`processor use of the app, % of one core: ${still.toFixed(0)} still, ${moving.toFixed(0)} while a cursor moves (${os.cpus().length} cores)`)
@@ -203,33 +164,13 @@ async function run(browser, inVideo) {
     console.log(`picture: ${small.toString('base64')}`)
     throw error
   } finally {
-    process.kill()
+    child.kill()
     await viewer.context().close()
   }
 }
 
-async function main() {
-  assert(!fs.existsSync('config.php'), 'config.php exists already')
-  const hash = execFileSync('php', ['-r', 'echo password_hash($argv[1], PASSWORD_DEFAULT);', PASSWORD])
-  fs.writeFileSync(
-    'config.php',
-    `<?php return ['livekit_url' => 'ws://127.0.0.1:7880', 'livekit_api_key' => 'devkey', 'livekit_api_secret' => '${SECRET}', 'team_password_hash' => '${hash}', 'mail_from' => ''];`,
-  )
-  const router = path.join(folder, 'router.php')
-  fs.writeFileSync(
-    router,
-    `<?php if (is_file($_SERVER['DOCUMENT_ROOT'] . parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH))) return false; readfile($_SERVER['DOCUMENT_ROOT'] . '/index.html');`,
-  )
-  const settings = path.join(folder, 'livekit.yaml')
-  fs.writeFileSync(
-    settings,
-    `port: 7880\nbind_addresses: ["127.0.0.1"]\nlogging: { level: warn }\nrtc: { tcp_port: 7881, port_range_start: 50000, port_range_end: 50100, use_external_ip: false, node_ip: 127.0.0.1, enable_loopback_candidate: true }\nkeys: { devkey: ${SECRET} }\n`,
-  )
-  start(livekit, ['--config', settings])
-  start('php', ['-S', 'localhost:8088', '-t', 'dist', router])
-  await until('the servers start', async () =>
-    (await Promise.all([fetch(`${WEB}/api/health.php`), fetch('http://127.0.0.1:7880')]).catch(() => 0)),
-  )
+test(async () => {
+  await startServers(livekit)
   const browser = await chromium.launch({
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
   })
@@ -239,14 +180,4 @@ async function main() {
   } finally {
     await browser.close()
   }
-}
-
-main()
-  .catch((error) => {
-    console.log('FAIL', error)
-    process.exitCode = 1
-  })
-  .finally(() => {
-    for (const child of started) child.kill()
-    fs.rmSync('config.php', { force: true })
-  })
+})
