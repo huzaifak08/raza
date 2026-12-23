@@ -39,7 +39,7 @@ class Meeting extends ChangeNotifier {
   late final Room _room = Room(
     roomOptions: RoomOptions(
       adaptiveStream: true, // nobody's video is shown here yet, so none is downloaded
-      dynacast: !_try.contains('always'),
+      dynacast: !_try.contains('always') && !_try.contains('q3'),
       defaultScreenShareCaptureOptions: const ScreenShareCaptureOptions(maxFrameRate: 15),
     ),
   );
@@ -178,6 +178,7 @@ class Meeting extends ChangeNotifier {
       if (_try.contains('late')) await Future<void>.delayed(const Duration(seconds: 2));
       if (!_try.contains('none')) await _encodeSimply(track);
       if (log != null) unawaited(_diagnose(track));
+      unawaited(_later(track));
       log?.call({'event': 'sharing', 'screen': screen.id, 'hiddenFromVideo': hidden});
     } catch (error) {
       log?.call({'event': 'share-failed', 'error': '$error'});
@@ -218,6 +219,32 @@ class Meeting extends ChangeNotifier {
     }
   }
 
+  Future<void> _later(LocalVideoTrack track) async {
+    final sender = track.sender!;
+    if (_try.contains('q3')) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+      if (!sharing) return;
+      final p = sender.parameters;
+      for (final e in p.encodings!) {
+        e.ssrc = null;
+        e.active = true;
+      }
+      log?.call({'event': 'small-on', 'done': await sender.setParameters(p)});
+    }
+    if (_try.contains('probe')) {
+      for (var i = 0; i < 10 && sharing; i++) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        if (!sharing) return;
+        final p = sender.parameters;
+        for (final e in p.encodings!) {
+          e.ssrc = null;
+        }
+        p.encodings!.last.maxBitrate = i.isEven ? 4100 * 1000 : 4000 * 1000;
+        await sender.setParameters(p);
+      }
+    }
+  }
+
   /// Turns off the layered mode, which LiveKit has no option for.
   Future<void> _encodeSimply(LocalVideoTrack track) async {
     final sender = track.sender;
@@ -228,6 +255,7 @@ class Meeting extends ChangeNotifier {
       // Out of date since the call was set up, and WebRTC refuses all changes if this one differs.
       encoding.ssrc = null;
     }
+    if (_try.contains('q3')) parameters.encodings!.first.active = false;
     if (!await sender.setParameters(parameters)) log?.call({'event': 'encoding-refused'});
   }
 

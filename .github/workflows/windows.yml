@@ -74,38 +74,46 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: x0
+          - name: q30
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app x,app x' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: x1
+              WHO='app q3,app q3' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: q31
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app x,app x' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: wait2
+              WHO='app q3,app q3' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: q32
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app wait,app wait' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: wait3
+              WHO='app q3,app q3' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: q33
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app wait,app wait' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: always4
+              WHO='app q3,app q3' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: q34
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app always,app always' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: single5
+              WHO='app q3,app q3' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: q35
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app single,app single' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: single6
+              WHO='app q3,app q3' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: probe6
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app single,app single' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: none7
+              WHO='app probe,app probe' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: probe7
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app none,app none' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+              WHO='app probe,app probe' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: probe8
+            run: |
+              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
+              WHO='app probe,app probe' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: probe9
+            run: |
+              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
+              WHO='app probe,app probe' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
