@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { mdiClose, mdiSend } from '@mdi/js'
+import { mdiAlertCircleOutline, mdiCheck, mdiClose, mdiContentCopy, mdiSend } from '@mdi/js'
 import { IconButton } from './IconButton.tsx'
 import { MAX_MESSAGE, type Chat } from './useChat.ts'
 
@@ -64,15 +64,20 @@ export default function ChatPanel({ chat }: { chat: Chat }) {
           const grouped =
             before?.from === m.from && m.time.getTime() - before.time.getTime() < GROUP_WITHIN
           return (
-            <div key={m.id} className="message">
-              {!grouped && (
+            <div
+              key={m.id}
+              className={`message ${m.mine ? 'mine' : ''} ${grouped ? '' : 'first'}`}
+            >
+              <CopyButton text={m.text} />
+              {!grouped && !m.mine && (
                 <p className="from">
                   <i style={{ background: m.colour }} />
-                  <b>{m.mine ? 'You' : m.name}</b>
-                  <time>{m.time.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
+                  <b>{m.name}</b>
                 </p>
               )}
+              {m.mine && <span className="sr-only">You:</span>}
               <p className="text" dir="auto">{withLinks(m.text)}</p>
+              <time>{m.time.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
             </div>
           )
         })}
@@ -110,6 +115,33 @@ export default function ChatPanel({ chat }: { chat: Chat }) {
       </form>
     </aside>
   )
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [result, setResult] = useState<'copied' | 'failed'>()
+
+  useEffect(() => {
+    if (!result) return
+    const timer = setTimeout(() => setResult(undefined), 2000)
+    return () => clearTimeout(timer)
+  }, [result])
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setResult('copied')
+    } catch {
+      setResult('failed')
+    }
+  }
+
+  const [icon, label] =
+    result === 'copied'
+      ? [mdiCheck, 'Copied']
+      : result === 'failed'
+        ? [mdiAlertCircleOutline, 'Could not copy']
+        : [mdiContentCopy, 'Copy message']
+  return <IconButton icon={icon} label={label} className={`copy ${result ?? ''}`} onClick={copy} />
 }
 
 /** Splitting on a captured group puts the links at the odd positions. */

@@ -343,6 +343,9 @@ dialog p { overflow-wrap: anywhere; }
 }
 .muted-mark .icon { width: 1.1rem; height: 1.1rem; }
 
+/* Only for screen readers. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 /* Chat */
 .chat {
   flex: 0 0 20rem;
@@ -363,15 +366,39 @@ dialog p { overflow-wrap: anywhere; }
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff40 transparent;
+  padding-right: 0.4rem;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
 }
-.message .from { display: flex; align-items: center; gap: 0.4rem; margin: 0.6rem 0 0.2rem; font-size: 0.85rem; }
+/* Speech bubbles: other people on the left, your own on the right. */
+.message {
+  position: relative;
+  align-self: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.4rem;
+  max-width: 88%;
+  padding: 0.4rem 0.4rem 0.4rem 0.75rem;
+  border-radius: 1rem;
+  background: #ffffff17;
+}
+.message.mine { align-self: flex-end; background: color-mix(in srgb, var(--accent) 38%, #17161d); }
+.message.first { margin-top: 0.5rem; border-top-left-radius: 0.2rem; }
+.message.mine.first { border-top-left-radius: 1rem; border-top-right-radius: 0.2rem; }
+.message .from { display: flex; align-items: center; gap: 0.4rem; margin: 0.15rem 0 0.1rem; font-size: 0.8rem; }
 .message .from i { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; }
 .message .from b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.message time { flex: none; color: var(--muted); font-size: 0.75rem; }
 .message .text { line-height: 1.45; font-size: 0.95rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message time { grid-column: 1 / -1; padding-right: 0.35rem; text-align: right; color: #ffffffb0; font-size: 0.7rem; }
+.message > :is(.from, .text) { grid-column: 1; }
+.message .copy { grid-area: 1 / 2 / 3 / 3; align-self: start; width: 1.75rem; height: 1.75rem; background: none; color: #ffffffb0; }
+@media (hover: hover) { .message .copy:hover:not(:disabled) { background: #ffffff26; color: #fff; } }
+.message .copy.copied { color: #4cd787; }
+.message .copy.failed { color: #ff8a8a; }
+.message .copy .icon { width: 1rem; height: 1rem; }
 .chat form { display: flex; align-items: flex-end; gap: 0.5rem; }
 .chat form .round { flex: none; width: 3rem; }
 .chat textarea {
