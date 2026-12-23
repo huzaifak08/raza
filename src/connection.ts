@@ -5,7 +5,10 @@ import { ConnectionQuality, ConnectionState, RoomEvent, type Participant, type R
 // site and shares the result. How steady the connection is comes from LiveKit, all the time.
 
 const FIRST_AFTER = 3000 // joining itself needs the connection
-const EVERY = 5 * 60_000
+const EVERY = 60_000
+/** Later tests are smaller, so that a long call does not use up anyone's mobile data. */
+const FIRST_SIZE = 2_000_000
+const NEXT_SIZE = 500_000
 const NOT_SOONER_THAN = 30_000
 /** Long enough to be useful, short enough not to disturb the call. */
 const STOP_AFTER = 2000
@@ -13,13 +16,17 @@ const STOP_AFTER = 2000
 const FASTEST = 50
 
 /** Megabits per second that arrive here, or undefined if it could not be measured. */
-async function measure() {
+async function measure(size: number) {
   const abort = new AbortController()
   const timer = setTimeout(() => abort.abort(), STOP_AFTER)
   const samples: { time: number; bytes: number }[] = []
   let bytes = 0
   try {
-    const response = await fetch('/speed.bin', { cache: 'no-store', signal: abort.signal })
+    const response = await fetch('/speed.bin', {
+      cache: 'no-store',
+      signal: abort.signal,
+      headers: { Range: `bytes=0-${size - 1}` },
+    })
     if (!response.ok || !response.body) return
     const reader = response.body.getReader()
     for (;;) {
@@ -38,7 +45,7 @@ async function measure() {
   // Downloads start slowly, so leave out the beginning.
   const from = samples.find((s) => s.time >= first.time + (last.time - first.time) / 4) ?? first
   const seconds = (last.time - from.time) / 1000
-  if (seconds < 0.01) return bytes > 1_000_000 ? FASTEST : undefined
+  if (seconds < 0.01) return bytes >= size ? FASTEST : undefined
   return Math.min(FASTEST, ((last.bytes - from.bytes) * 8) / 1e6 / seconds)
 }
 
@@ -54,7 +61,10 @@ export function useSpeed(room: Room) {
       // Do not make a struggling call worse.
       if (me.connectionQuality === ConnectionQuality.Poor && me.attributes.speed) return
       measuredAt = performance.now()
-      const speed = await measure()
+      const before = Number(me.attributes.speed)
+      let speed = await measure(before ? NEXT_SIZE : FIRST_SIZE)
+      // A small test is less exact, so one odd result should not make the number jump.
+      if (before && speed !== undefined) speed = (before + speed) / 2
       if (speed !== undefined && !stopped) {
         me.setAttributes({ speed: speed.toFixed(1) }).catch(() => {})
       }

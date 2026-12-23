@@ -31,6 +31,7 @@ import {
 import ChatPanel from './ChatPanel.tsx'
 import { connectionOf, useSpeed } from './connection.ts'
 import DeviceButton from './DeviceButton.tsx'
+import Duration from './Duration.tsx'
 import { Icon, IconButton } from './IconButton.tsx'
 import InviteDialog from './InviteDialog.tsx'
 import { COLOURS, colourOf, deviceErrorText, mirrorClass } from './media.ts'
@@ -216,6 +217,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
 
   return (
     <div className={fullScreen.on ? 'call full' : 'call'} ref={call}>
+      <Duration room={room} />
       {room.state !== ConnectionState.Connected && (
         <div className="banner" role="status">Connection lost. Reconnecting…</div>
       )}
