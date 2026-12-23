@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart'
     show DesktopCapturerSource, SourceType, desktopCapturer;
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc show StatsReport;
 import 'package:livekit_client/livekit_client.dart';
 
 import 'api.dart';
@@ -27,7 +28,8 @@ const _screenQuality = VideoPublishOptions(
 
 /// One call: joining, sharing a screen, and passing the team's cursors on to Windows.
 class Meeting extends ChangeNotifier {
-  Meeting({this.cursorsInVideo = false, this.log});
+  Meeting({this.cursorsInVideo = false, this.log, this.tryOut = const []});
+  final List<String> tryOut;
 
   /// Only for the automatic test: lets the viewers' video show the cursors.
   final bool cursorsInVideo;
@@ -173,6 +175,36 @@ class Meeting extends ChangeNotifier {
     }
   });
 
+  Future<void> _diagnose(LocalVideoTrack track) async {
+    while (sharing) {
+      await Future<void>.delayed(const Duration(seconds: 4));
+      for (final r in await track.sender?.getStats() ?? const <rtc.StatsReport>[]) {
+        if (r.type == 'outbound-rtp') {
+          log?.call({
+            'event': 'stats',
+            for (final k in [
+              'rid',
+              'frameWidth',
+              'framesPerSecond',
+              'framesEncoded',
+              'targetBitrate',
+              'scalabilityMode',
+              'encoderImplementation',
+              'qualityLimitationReason',
+              'hugeFramesSent',
+            ])
+              k: r.values[k],
+          });
+        }
+      }
+      final now = (await _room.engine.publisher?.pc.getSenders())
+          ?.where((s) => s.track?.kind == 'video')
+          .map((s) => s.parameters.toMap()['encodings'])
+          .toList();
+      log?.call({'event': 'now', 'encodings': now});
+    }
+  }
+
   /// Turns off the layered mode, which LiveKit has no option for.
   Future<void> _encodeSimply(LocalVideoTrack track) async {
     final sender = track.sender;
@@ -181,7 +213,21 @@ class Meeting extends ChangeNotifier {
     for (final encoding in parameters.encodings ?? const []) {
       encoding.scalabilityMode = 'L1T1';
     }
-    if (!await sender.setParameters(parameters)) log?.call({'event': 'encoding-refused'});
+    if (tryOut.contains('t1')) {
+      for (final e in parameters.encodings ?? const []) {
+        e.numTemporalLayers = 1;
+      }
+    }
+    final before = parameters.toMap()['encodings'];
+    if (!tryOut.contains('none')) {
+      try {
+        final done = await sender.setParameters(parameters);
+        log?.call({'event': 'encoding', 'done': done, 'asked': before});
+      } catch (error) {
+        log?.call({'event': 'encoding', 'error': '$error', 'asked': before});
+      }
+    }
+    if (log != null) unawaited(_diagnose(track));
   }
 
   Future<void> stopSharing() => _whileBusy(() async {

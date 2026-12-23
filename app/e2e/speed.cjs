@@ -74,26 +74,30 @@ test(async () => {
   const moving = await (await screen.newContext({ viewport: null })).newPage()
   await moving.goto(`data:text/html;charset=utf-8,${encodeURIComponent(MOVING)}`)
 
-  for (const who of ['chrome', 'app', 'app on one core']) {
+  for (const who of ['chrome', 'app', 'app t1', 'app none', 'chrome']) {
     const link = await createMeeting()
     const viewer = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage()
     await joinOnWebsite(viewer, link, 'Bina')
     // A small window gets the half-size copy, like a viewer on slow internet.
     const small = await (await browser.newContext({ viewport: { width: 640, height: 480 } })).newPage()
     await joinOnWebsite(small, link, 'Small')
-    let sharer
+    let sharer, sharerPage
     try {
       if (who === 'chrome') {
         const page = await (await screen.newContext({ viewport: null })).newPage()
+        page.on('console', (m) => console.log('\nDIAG sharer:', m.text().slice(0, 400)))
+        page.on('pageerror', (e) => console.log('\nDIAG sharer error:', e.message))
+        sharerPage = page
         await joinOnWebsite(page, link, 'Chrome')
         await page.getByRole('button', { name: 'Share screen' }).click()
         sharer = { stop: () => page.context().close() }
       } else {
+        process.env.RAZA_TRY = who.split(' ')[1] ?? ''
         const started = await startApp(app, link)
         if (who.includes('one core')) {
           execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${started.child.pid}).ProcessorAffinity = 1`])
         }
-        sharer = { stop: () => started.child.kill() }
+        sharer = { stop: () => { console.log('\nDIAG', who, started.events().filter((e) => /encoding|stats|now/.test(e.event)).filter((e, i, l) => i < 1 || i > l.length - 7).map((e) => JSON.stringify(e)).join('\nDIAG ')); started.child.kill() } }
       }
       await viewer.waitForFunction(() => document.querySelector('.picture video')?.videoWidth > 0)
       // In front of the app and of the sharing Chrome window.
@@ -125,6 +129,7 @@ test(async () => {
       }
     } catch (error) {
       console.log(`speed ${who} failed`, error.message.slice(0, 400))
+      for (const p of [sharerPage, viewer, small]) if (p) console.log('\nDIAG page:', JSON.stringify(await p.locator('body').innerText().catch((e) => e.message)))
       process.exitCode = 1
     } finally {
       await sharer?.stop()
