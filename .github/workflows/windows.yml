@@ -74,12 +74,38 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: call
-            run: node app/e2e/windows.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: speed
+          - name: x0
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+              WHO='app x,app x' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: x1
+            run: |
+              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
+              WHO='app x,app x' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: wait2
+            run: |
+              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
+              WHO='app wait,app wait' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: wait3
+            run: |
+              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
+              WHO='app wait,app wait' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: always4
+            run: |
+              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
+              WHO='app always,app always' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: single5
+            run: |
+              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
+              WHO='app single,app single' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: single6
+            run: |
+              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
+              WHO='app single,app single' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: none7
+            run: |
+              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
+              WHO='app none,app none' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

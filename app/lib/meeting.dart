@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -26,6 +27,8 @@ const _screenQuality = VideoPublishOptions(
 );
 
 /// One call: joining, sharing a screen, and passing the team's cursors on to Windows.
+final _try = (Platform.environment['RAZA_TRY'] ?? '').split('-');
+
 class Meeting extends ChangeNotifier {
   Meeting({this.cursorsInVideo = false, this.log});
 
@@ -33,11 +36,11 @@ class Meeting extends ChangeNotifier {
   final bool cursorsInVideo;
   final void Function(Map<String, Object?> event)? log;
 
-  final Room _room = Room(
-    roomOptions: const RoomOptions(
+  late final Room _room = Room(
+    roomOptions: RoomOptions(
       adaptiveStream: true, // nobody's video is shown here yet, so none is downloaded
-      dynacast: true,
-      defaultScreenShareCaptureOptions: ScreenShareCaptureOptions(maxFrameRate: 15),
+      dynacast: !_try.contains('always'),
+      defaultScreenShareCaptureOptions: const ScreenShareCaptureOptions(maxFrameRate: 15),
     ),
   );
   final Cursors _cursors = Cursors();
@@ -162,8 +165,19 @@ class Meeting extends ChangeNotifier {
       track = await LocalVideoTrack.createScreenShareTrack(
         ScreenShareCaptureOptions(sourceId: screen.id, maxFrameRate: 15),
       );
-      _shared = await _me!.publishVideoTrack(track, publishOptions: _screenQuality);
-      await _encodeSimply(track);
+      if (_try.contains('wait')) await Future<void>.delayed(const Duration(seconds: 10));
+      _shared = await _me!.publishVideoTrack(
+        track,
+        publishOptions: _try.contains('single')
+            ? const VideoPublishOptions(
+                simulcast: false,
+                screenShareEncoding: VideoEncoding(maxFramerate: 15, maxBitrate: 4000 * 1000),
+              )
+            : _screenQuality,
+      );
+      if (_try.contains('late')) await Future<void>.delayed(const Duration(seconds: 2));
+      if (!_try.contains('none')) await _encodeSimply(track);
+      if (log != null) unawaited(_diagnose(track));
       log?.call({'event': 'sharing', 'screen': screen.id, 'hiddenFromVideo': hidden});
     } catch (error) {
       log?.call({'event': 'share-failed', 'error': '$error'});
@@ -172,6 +186,36 @@ class Meeting extends ChangeNotifier {
       throw const RazaException('Could not share your screen.');
     }
   });
+
+  Future<void> _diagnose(LocalVideoTrack track) async {
+    while (sharing) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      final o = <String, Object?>{'event': 'stats'};
+      for (final r in await track.sender?.getStats() ?? const []) {
+        if (r.type == 'candidate-pair' && r.values['availableOutgoingBitrate'] != null)
+          o['avail'] = r.values['availableOutgoingBitrate'];
+        if (r.type == 'remote-inbound-rtp') o['lost${r.values['ssrc']}'] = r.values['packetsLost'];
+        if (r.type == 'outbound-rtp') {
+          o[r.values['rid'] ?? 'x'] = [
+            for (final k in [
+              'targetBitrate',
+              'framesPerSecond',
+              'framesEncoded',
+              'keyFramesEncoded',
+              'pliCount',
+              'qpSum',
+              'bytesSent',
+              'active',
+              'retransmittedPacketsSent',
+              'qualityLimitationReason',
+            ])
+              r.values[k],
+          ];
+        }
+      }
+      log?.call(o);
+    }
+  }
 
   /// Turns off the layered mode, which LiveKit has no option for.
   Future<void> _encodeSimply(LocalVideoTrack track) async {

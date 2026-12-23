@@ -74,7 +74,7 @@ test(async () => {
   const moving = await (await screen.newContext({ viewport: null })).newPage()
   await moving.goto(`data:text/html;charset=utf-8,${encodeURIComponent(MOVING)}`)
 
-  for (const who of ['chrome', 'app, first start', 'app', 'app on two cores', 'app on one core']) {
+  for (const who of process.env.WHO.split(',')) {
     const link = await createMeeting()
     const viewer = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage()
     await joinOnWebsite(viewer, link, 'Bina')
@@ -89,11 +89,16 @@ test(async () => {
         await page.getByRole('button', { name: 'Share screen' }).click()
         sharer = { stop: () => page.context().close() }
       } else {
+        process.env.RAZA_TRY = who.split(' ')[1] ?? ''
         const started = await startApp(app, link)
+        const t0 = Date.now()
         if (who.includes(' core')) {
           execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${started.child.pid}).ProcessorAffinity = ${who.includes('two') ? 3 : 1}`])
         }
-        sharer = { stop: () => started.child.kill() }
+        sharer = { stop: () => {
+          for (const e of started.events().filter((e) => e.event === 'stats')) console.log(`\nDIAG ${who} ${((e.at - t0) / 1000).toFixed(0)}s avail ${Math.round(e.avail / 1e3)} ` + ['q', 'h', 'x'].filter((k) => e[k]).map((k) => `${k} ${Math.round(e[k][0] / 1e3)}k fps ${e[k][1]} n ${e[k][2]} key ${e[k][3]} pli ${e[k][4]} ${e[k][7] ? '' : 'PAUSED'} rtx ${e[k][8]}`).join(' | '))
+          started.child.kill()
+        } }
       }
       await viewer.waitForFunction(() => document.querySelector('.picture video')?.videoWidth > 0)
       // In front of the app and of the sharing Chrome window.
