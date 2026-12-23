@@ -24,7 +24,8 @@ made with `npm run pack:extension`.
 > to install.
 >
 > The extension only works together with Raza (raza.huzaifakhan.com), a small meeting app for teams of
-> up to three. You need a Raza meeting link to use it. Chrome does not allow extensions to draw on its
+> up to three. To use it, you need a link to a Raza meeting from someone who can create one: new
+> meetings need a team password. Chrome does not allow extensions to draw on its
 > own pages, such as settings, or on other apps. There, the cursors show in Raza's small floating window.
 >
 > Privacy: the extension does not collect, store or send your data anywhere, and does not read what is
@@ -82,4 +83,5 @@ this repository is public and anyone with the link can join.
 
 ## Distribution
 
-Unlisted is enough for a small team: only people with the store link find it.
+Public, in all regions, so anyone can find and install it. Creating meetings still needs the team
+password.
