@@ -1,6 +1,7 @@
 // How smooth and how late the shared screen is for viewers: a moving page that contains the time is
 // shared by the app and by Chrome, and read back from the video on the website.
 // Usage: node app/e2e/speed.cjs <raza.exe> <livekit-server.exe> [settings to try]...
+const { execFileSync } = require('node:child_process')
 const { chromium } = require('playwright')
 const { sleep, startServers, test, createMeeting, joinOnWebsite, startApp } = require('./setup.cjs')
 
@@ -81,6 +82,7 @@ test(async () => {
     args: [...media, '--auto-select-desktop-capture-source=Entire screen', '--start-fullscreen', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
   })
   const moving = await (await screen.newContext({ viewport: null })).newPage()
+  await moving.goto(`data:text/html;charset=utf-8,${encodeURIComponent(MOVING)}`)
 
   for (const settings of ['chrome', ...tries]) {
     const link = await createMeeting()
@@ -95,6 +97,9 @@ test(async () => {
         sharer = { stop: () => page.context().close(), events: () => [] }
       } else {
         const started = await startApp(app, link, [`--try=${settings}`])
+        if (settings.includes('slow')) {
+          execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${started.child.pid}).ProcessorAffinity = 1`])
+        }
         sharer = { stop: () => started.child.kill(), events: started.events }
       }
       await viewer.waitForFunction(() => document.querySelector('.picture video')?.videoWidth > 0)
@@ -105,10 +110,9 @@ test(async () => {
         await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState } })
         await sleep(300)
       }
-      await moving.setContent(MOVING)
       await sleep(6000)
       const result = await watch(viewer, 9000)
-      console.log(`speed ${settings.padEnd(18)} ${JSON.stringify(result)}`)
+      console.log(`\nspeed ${settings.padEnd(18)} ${JSON.stringify(result)}`)
       console.log(`      ${short(sharer.events())}`)
       if (settings === 'chrome' || settings === tries[0]) {
         const picture = await viewer.screenshot({ type: 'jpeg', quality: 25 })

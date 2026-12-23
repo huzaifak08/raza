@@ -78,7 +78,7 @@ jobs:
           - name: speed
             run: |
               powershell -c "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
-              node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe vp8 single 30 single,30 h264,single
+              node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe vp8 single h264,single vp8,slow single,slow h264,single,slow single,30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
