@@ -1,0 +1,85 @@
+# Chrome Web Store listing
+
+Everything to fill in at https://chrome.google.com/webstore/devconsole. Upload `raza-cursors.zip`,
+made with `npm run pack:extension`.
+
+## Store listing
+
+**Title and summary** come from `extension/manifest.json`.
+
+**Description**
+
+> Raza cursors shows your team's cursors on the page you are sharing in a Raza meeting.
+>
+> When you share a Chrome tab or a Chrome window in Raza, everyone in the call can point at it. With
+> this extension you see their named, coloured cursors directly on the page, so you know exactly what
+> they mean without switching back to the meeting.
+>
+> - Named, coloured cursors on the shared page
+> - A click shows a ping, so nobody misses it
+> - Follows you when you switch tabs in a shared window
+> - Cursors fade when nobody is pointing, and disappear when you stop sharing
+>
+> Only the person who shares needs the extension. Everyone else joins from the browser with nothing
+> to install.
+>
+> The extension only works together with Raza (raza.huzaifakhan.com), a small meeting app for teams of
+> up to three. You need a Raza meeting link to use it. Chrome does not allow extensions to draw on its
+> own pages, such as settings, or on other apps. There, the cursors show in Raza's small floating window.
+>
+> Privacy: the extension does not collect, store or send your data anywhere, and does not read what is
+> on your pages.
+
+**Category:** Communication. **Language:** English.
+
+**Images** (in this folder): `screenshot-1.png`, `screenshot-2.png`, `promo-small.png`. The store icon
+is `extension/icons/128.png`.
+
+**Homepage URL:** https://raza.huzaifakhan.com
+**Support URL:** https://github.com/huzaifak08/raza/issues
+
+## Privacy
+
+**Single purpose**
+
+> Show the cursors of the people in a Raza meeting on the Chrome tab or window that the user is
+> sharing in that meeting.
+
+**Why `scripting` is needed**
+
+> Used to add the cursor overlay to the page the user is sharing, and to give open tabs a random
+> capture label (navigator.mediaDevices.setCaptureHandleConfig) so that Raza can recognise which tab
+> was picked in Chrome's share dialog. All scripts are included in the package.
+
+**Why access to all sites is needed**
+
+> The user can share any website, and can switch to another tab during the share, so the extension
+> cannot know in advance on which site the cursors must appear. Chrome does not tell a web page which
+> tab or window was picked, so open tabs are labelled, or visible tabs briefly show a small colour
+> code, to find the shared one. This happens only while the user is sharing in a Raza meeting. The
+> extension does not read page content, form input or browsing history. activeTab is not enough: the
+> user picks the tab in Chrome's share dialog, not by clicking the extension.
+
+**Remote code:** No, I am not using remote code.
+
+**Data usage:** leave every box unticked, because nothing is collected. Then tick the three statements
+at the bottom.
+
+**Privacy policy URL:** https://raza.huzaifakhan.com/privacy.html
+
+## Test instructions
+
+Create a new meeting for the reviewers and put its link in place of LINK. Do not commit the link:
+this repository is public and anyone with the link can join.
+
+> No account is needed.
+> 1. Install the extension and open LINK in Chrome. Allow the microphone, enter any name and join.
+> 2. Open the same link in a second browser or an Incognito window, enter another name and join.
+> 3. In the first window, press "Share screen" and pick any normal web page under "Chrome Tab".
+> 4. In the second window, move the mouse over the shared picture and click.
+> 5. Look at the shared tab: the other person's named cursor and a ping appear on the page.
+> 6. Press "Stop sharing". The cursors are removed from the page.
+
+## Distribution
+
+Unlisted is enough for a small team: only people with the store link find it.

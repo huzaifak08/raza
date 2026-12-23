@@ -10,8 +10,23 @@
 /** The colour code has room for this many windows. */
 const MAX_WINDOWS = 8
 
+const [RAZA] = chrome.runtime.getManifest().content_scripts
+
 /** One entry per Raza tab that is sharing. `wanted` is the tab to draw on, `target` once it works. */
 const sessions = new Map()
+
+// Works right after installing or updating, without refreshing Raza first.
+chrome.runtime.onInstalled.addListener(async () => {
+  for (const tab of await chrome.tabs.query({ url: RAZA.matches })) {
+    chrome.scripting
+      .executeScript({ target: { tabId: tab.id }, files: RAZA.js })
+      .catch(() => {}) // For example a tab that is showing an error page.
+  }
+})
+
+chrome.action.onClicked.addListener(() =>
+  chrome.tabs.create({ url: chrome.runtime.getManifest().homepage_url }),
+)
 
 chrome.runtime.onConnect.addListener((port) => {
   const session = {
@@ -57,6 +72,7 @@ chrome.runtime.onConnect.addListener((port) => {
     sessions.delete(port)
     for (const tabId of session.marked) send(tabId, { type: 'unmark' })
     if (session.target !== undefined) send(session.target, { type: 'clear' })
+    removeLabels(session)
   })
 })
 
@@ -118,6 +134,20 @@ async function label(session, tabId) {
     .catch(() => {}) // Chrome's own pages do not allow this.
 }
 
+function removeLabels(session) {
+  // Another Raza tab may be sharing too, and then its labels are on the same pages.
+  if ([...sessions.values()].some(({ mode }) => mode === 'tab')) return
+  for (const tabId of session.labels.values()) {
+    chrome.scripting
+      .executeScript({
+        target: { tabId },
+        world: 'MAIN',
+        func: () => navigator.mediaDevices?.setCaptureHandleConfig?.({}),
+      })
+      .catch(() => {}) // The tab may be closed by now.
+  }
+}
+
 async function markWindows(port, session) {
   const tabs = (await chrome.tabs.query({ active: true })).slice(0, MAX_WINDOWS)
   const windows = await Promise.all(
@@ -132,6 +162,11 @@ async function markWindows(port, session) {
       }
     }),
   )
+  if (!sessions.has(port)) {
+    // Sharing stopped while we were waiting.
+    for (const tabId of session.marked) send(tabId, { type: 'unmark' })
+    return
+  }
   // If the shared window was showing a page we cannot draw on, try again when that changes.
   session.someBlocked = windows.includes(undefined)
   port.postMessage({ type: 'marked', windows: windows.filter(Boolean) })

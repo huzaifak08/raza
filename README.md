@@ -29,9 +29,12 @@ window.
 1. Get this repository: `git pull`, or Code > Download ZIP on GitHub and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the `extension` folder. Keep that folder where it is.
-4. Refresh the Raza page.
 
 After an update, pull again and press the reload arrow on the extension's card.
+
+To publish it in the Chrome Web Store, raise the version in `extension/manifest.json`, run
+`npm run pack:extension` and follow `store/LISTING.md`. Remove the unpacked copy before installing the
+one from the store.
 
 It can access all pages because Chrome has to let it draw on whichever tab is shared. While you
 share a tab, it gives open tabs a random label so Raza can recognise the shared one. When you share

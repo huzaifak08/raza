@@ -27,3 +27,6 @@ dist-ssr
 config.php
 .env
 .env.*
+
+# Made by npm run pack:extension
+raza-cursors.zip

@@ -52,12 +52,13 @@ if (!globalThis.razaOverlay) {
     if (!host.matches(':popover-open')) host.showPopover()
   }
 
-  // Something that goes full screen is placed above us, so move back to the front.
-  document.addEventListener('fullscreenchange', () => {
+  // The page's own dialogs and full-screen elements are placed above us when they open.
+  function toFront() {
     if (!host.isConnected) return
-    host.hidePopover()
+    if (host.matches(':popover-open')) host.hidePopover()
     host.showPopover()
-  })
+  }
+  document.addEventListener('fullscreenchange', toFront)
 
   function createCursor() {
     const element = document.createElement('div')
@@ -74,7 +75,7 @@ if (!globalThis.razaOverlay) {
     const name = document.createElement('span')
     element.append(svg, name)
     root.append(element)
-    return { element, path, name, timer: undefined }
+    return { element, path, name, timer: undefined, idle: true }
   }
 
   function remove(id) {
@@ -123,7 +124,7 @@ if (!globalThis.razaOverlay) {
       root.append(element)
       return element
     })
-    marksTimer = setTimeout(unmark, 3000)
+    marksTimer = setTimeout(tidy, 3000)
   }
   function unmark() {
     clearTimeout(marksTimer)
@@ -131,11 +132,18 @@ if (!globalThis.razaOverlay) {
     marks = []
   }
 
+  /** Leaves nothing behind in windows that turn out not to be shared. */
+  function tidy() {
+    unmark()
+    if (!cursors.size) host.remove()
+  }
+
   let resizeTimer
   addEventListener('resize', () => {
     clearTimeout(resizeTimer)
     resizeTimer = setTimeout(() => {
-      chrome.runtime.sendMessage({ type: 'resized' }).catch(() => {})
+      // The runtime is gone once the extension is updated or removed.
+      chrome.runtime?.sendMessage?.({ type: 'resized' }).catch(() => {})
     }, 400)
   })
 
@@ -145,11 +153,7 @@ if (!globalThis.razaOverlay) {
       mark(message.code)
       return void reply(size())
     }
-    if (message.type === 'unmark') {
-      unmark()
-      if (!cursors.size) host.remove() // this may be a window that is not shared
-      return
-    }
+    if (message.type === 'unmark') return tidy()
     if (message.type === 'clear') {
       unmark()
       for (const id of [...cursors.keys()]) remove(id)
@@ -163,13 +167,19 @@ if (!globalThis.razaOverlay) {
     show()
     let cursor = cursors.get(id)
     if (!cursor) cursors.set(id, (cursor = createCursor()))
+    if (cursor.idle) toFront() // a dialog may have opened since the last time
+    cursor.idle = false
     cursor.name.textContent = name
     cursor.name.style.background = colour
     cursor.path.setAttribute('fill', colour)
     place(cursor.element, pointing.x, pointing.y)
     cursor.element.classList.remove('idle')
     clearTimeout(cursor.timer)
-    cursor.timer = setTimeout(() => cursor.element.classList.add('idle'), IDLE_AFTER)
+    cursor.timer = setTimeout(() => {
+      cursor.idle = true
+      cursor.element.classList.add('idle')
+      if (!chrome.runtime?.id) host.remove() // updated or removed: nobody else will clean up
+    }, IDLE_AFTER)
 
     if (pointing.type === 'ping') {
       const ping = document.createElement('div')

@@ -54,6 +54,7 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
 
     const onReply = async ({ source, data }: MessageEvent) => {
       if (source !== window || data?.from !== 'raza-extension') return
+      if (data.type === 'ready') begin()
       if (data.type === 'look-again') {
         failures = 0
         mark()
@@ -94,12 +95,18 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
     }
     const onLeave = (from: Participant) => point(from, { type: 'leave' })
 
+    // Also runs again when the extension was updated during the share.
+    const begin = () => {
+      searching = false
+      send({ type: 'start', mode })
+      if (mode === 'window') mark()
+    }
+
     window.addEventListener('message', onReply)
     room.on(RoomEvent.DataReceived, onData)
     room.on(RoomEvent.ParticipantDisconnected, onLeave)
-    send({ type: 'start', mode })
     if (mode === 'tab') track.addEventListener('capturehandlechange', onLabel)
-    else mark()
+    begin()
     return () => {
       stopped = true
       clearTimeout(retryTimer)
