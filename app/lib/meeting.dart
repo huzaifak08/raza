@@ -165,8 +165,14 @@ class Meeting extends ChangeNotifier {
         publishOptions: VideoPublishOptions(
           videoCodec: ['h264', 'vp9', 'av1'].firstWhere(tryOut.contains, orElse: () => 'vp8'),
           simulcast: !tryOut.contains('single'),
-          screenShareEncoding: tryOut.contains('30')
-              ? VideoParametersPresets.screenShareH1080FPS30.encoding
+          screenShareEncoding: VideoEncoding(
+            maxFramerate: tryOut.contains('30') ? 30 : 15,
+            maxBitrate: tryOut.contains('4m') ? 4000000 : 2500000,
+          ),
+          degradationPreference: tryOut.contains('rate')
+              ? DegradationPreference.maintainFramerate
+              : tryOut.contains('balanced')
+              ? DegradationPreference.balanced
               : null,
         ),
       );

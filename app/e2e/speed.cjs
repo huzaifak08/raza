@@ -10,7 +10,7 @@ const BITS = 20
 const media = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
 
 // The time as black and white blocks at the top, moving text below.
-const MOVING = `<body style="margin:0;overflow:hidden;background:#fff;font:15px Segoe UI"><canvas id=c height=48 style="display:block"></canvas><div id=t style="will-change:transform;columns:3"></div><script>
+const MOVING = `<body style="margin:0;overflow:hidden;background:#fff;font:15px Segoe UI"><canvas id=c height=48 style="display:block;position:relative;z-index:1"></canvas><div id=t style="will-change:transform;columns:3"></div><script>
 t.textContent = Array.from({ length: 6000 }, (_, i) => 'word' + (i * 7919) % 9973).join(' ')
 c.width = innerWidth; const g = c.getContext('2d')
 ;(function draw() {
@@ -79,7 +79,7 @@ test(async () => {
   const browser = await chromium.launch({ args: media })
   const screen = await chromium.launch({
     headless: false,
-    args: [...media, '--auto-select-desktop-capture-source=Entire screen', '--start-fullscreen', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
+    args: ['--auto-select-desktop-capture-source=Entire screen', '--start-fullscreen', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
   })
   const moving = await (await screen.newContext({ viewport: null })).newPage()
   await moving.goto(`data:text/html;charset=utf-8,${encodeURIComponent(MOVING)}`)
@@ -114,8 +114,8 @@ test(async () => {
       const result = await watch(viewer, 9000)
       console.log(`\nspeed ${settings.padEnd(18)} ${JSON.stringify(result)}`)
       console.log(`      ${short(sharer.events())}`)
-      if (settings === 'chrome' || settings === tries[0]) {
-        const picture = await viewer.screenshot({ type: 'jpeg', quality: 25 })
+      {
+        const picture = await viewer.screenshot({ type: 'jpeg', quality: 25, clip: { x: 0, y: 0, width: 1000, height: 640 } })
         console.log(`picture: ${picture.toString('base64')}`)
       }
     } catch (error) {

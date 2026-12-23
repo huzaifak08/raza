@@ -66,6 +66,7 @@ jobs:
           if-no-files-found: error
 
   test:
+    name: test ${{ matrix.name }}
     needs: build
     runs-on: windows-latest
     timeout-minutes: 15
@@ -75,10 +76,14 @@ jobs:
         include:
           - name: call
             run: node app/e2e/windows.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: speed
+          - name: speed-1
             run: |
-              powershell -c "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
-              node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe vp8 single h264,single vp8,slow single,slow h264,single,slow single,30
+              powershell -c "Set-DisplayResolution -Width 1920 -Height 1080 -Force"
+              node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe vp8 vp8,rate vp8,4m single single,balanced h264
+          - name: speed-2
+            run: |
+              powershell -c "Set-DisplayResolution -Width 1920 -Height 1080 -Force"
+              node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe vp9 vp9,30 vp9,slow vp9,single av1,single av1,slow
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
