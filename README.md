@@ -3,7 +3,7 @@
 "Raza" means "come" in Pashto. A small web meeting app where everyone can point
 at the shared screen with their own named cursor.
 
-Status: calls, screen sharing and cursors work. Chat and email invites are not built yet.
+Status: calls, screen sharing, cursors and email invites work. Chat is not built yet.
 
 ## Commands
 
@@ -15,7 +15,7 @@ Status: calls, screen sharing and cursors work. Chat and email invites are not b
 ## Layout
 
 - `src/`: React app. `SharedScreen.tsx` and `pointing.ts` hold the cursors, `Call.tsx` the rest of the meeting.
-- `public/api/`: PHP endpoints, copied into `dist/api/` by the build. `create.php` makes a meeting link, `join.php` lets people into the call, `health.php` checks the setup.
+- `public/api/`: PHP endpoints, copied into `dist/api/` by the build. `create.php` makes a meeting link, `join.php` lets people into the call, `invite.php` emails the link, `health.php` checks the setup.
 - `public/.htaccess`: routes meeting links to the React app
 - `config.example.php`: template for the server config, which lives outside the web folder
 - `extension/`: optional Chrome extension that draws cursors on the shared Chrome page. It is not part of the website build.

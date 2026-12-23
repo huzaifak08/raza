@@ -17,7 +17,7 @@ if (!is_meeting($meeting, $config)) {
 }
 
 $name = text($body, 'name');
-if (preg_match('/^[^\p{Cc}]{1,40}$/uD', $name) !== 1) {
+if (!is_name($name)) {
     respond(400, ['error' => 'bad_name']);
 }
 

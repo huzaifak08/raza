@@ -3,6 +3,10 @@ const MESSAGES: Record<string, string> = {
   too_many_attempts: 'Too many wrong passwords. Please wait 15 minutes and try again.',
   unknown_meeting: 'This meeting link is not valid. Check that you copied all of it.',
   bad_name: 'Please enter a name of up to 40 characters.',
+  bad_email: 'One of the email addresses is not valid.',
+  bad_email_count: 'Enter between 1 and 5 email addresses.',
+  too_many_invites: 'Too many invites were sent today. Copy the link and send it yourself.',
+  email_not_set_up: 'Email is not set up on the server yet. Copy the link and send it yourself.',
   not_configured: 'Raza is not set up on the server yet.',
 }
 
@@ -28,6 +32,9 @@ export const createMeeting = (password: string) => post<{ meeting: string }>('cr
 
 export const joinMeeting = (meeting: string, name: string) =>
   post<{ url: string; token: string }>('join', { meeting, name, tab: tabId() })
+
+export const sendInvites = (meeting: string, name: string, emails: string[]) =>
+  post<{ failed: string[] }>('invite', { meeting, name, emails })
 
 /** Stays the same when this tab is refreshed, so rejoining does not use up a second place. */
 function tabId() {

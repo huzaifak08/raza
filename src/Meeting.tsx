@@ -46,7 +46,7 @@ export default function Meeting({ id }: { id: string }) {
     setPhase({ name: 'call', room, choices })
   }
 
-  if (phase.name === 'call') return <Call room={phase.room} choices={phase.choices} />
+  if (phase.name === 'call') return <Call meeting={id} room={phase.room} choices={phase.choices} />
   if (phase.name === 'prejoin') return <PreJoin onJoin={join} />
   return (
     <Page>

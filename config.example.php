@@ -7,5 +7,5 @@ return [
     'livekit_api_key' => '',
     'livekit_api_secret' => '',
     'team_password_hash' => '', // output of PHP password_hash()
-    'mail_from' => 'raza@example.com',
+    'mail_from' => 'raza@example.com', // sends the invites; an email account on your own domain
 ];

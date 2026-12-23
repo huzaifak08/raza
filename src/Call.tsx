@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  mdiAccountPlusOutline,
   mdiCheck,
   mdiCursorDefault,
   mdiLinkVariant,
@@ -25,6 +26,7 @@ import {
 } from 'livekit-client'
 import DeviceButton from './DeviceButton.tsx'
 import { Icon, IconButton } from './IconButton.tsx'
+import InviteDialog from './InviteDialog.tsx'
 import { COLOURS, colourOf, deviceErrorText } from './media.ts'
 import { AudioView, VideoView } from './MediaViews.tsx'
 import type { Choices } from './PreJoin.tsx'
@@ -32,10 +34,12 @@ import SharedScreen from './SharedScreen.tsx'
 import { useRoom } from './useRoom.ts'
 import { useOverlay } from './useOverlay.ts'
 
-export default function Call({ room, choices }: { room: Room; choices: Choices }) {
+export default function Call(props: { meeting: string; room: Room; choices: Choices }) {
+  const { meeting, room, choices } = props
   useRoom(room)
   const me = room.localParticipant
   const [notice, setNotice] = useState('')
+  const [inviting, setInviting] = useState(false)
   const [copied, setCopied] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [pip, setPip] = useState<Window>()
@@ -171,7 +175,7 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
         </div>
       </div>
       {people.length === 1 && !presenter && (
-        <p className="hint">You are the only one here. Copy the link and send it to your team.</p>
+        <p className="hint">You are the only one here. Add people by email, or copy the link and send it yourself.</p>
       )}
       {mine && !pip && !onPage && cursorsOn && (
         <p className="hint">
@@ -245,6 +249,11 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
           />
         )}
         <IconButton
+          icon={mdiAccountPlusOutline}
+          label="Add people"
+          onClick={() => setInviting(true)}
+        />
+        <IconButton
           icon={copied ? mdiCheck : mdiLinkVariant}
           label={copied ? 'Copied' : 'Copy link'}
           onClick={copyLink}
@@ -256,6 +265,13 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
           onClick={() => room.disconnect()}
         />
       </div>
+      {inviting && (
+        <InviteDialog
+          meeting={meeting}
+          name={me.name ?? ''}
+          onClose={() => setInviting(false)}
+        />
+      )}
       {remotes.flatMap((p) =>
         [...p.audioTrackPublications.values()].map(
           (pub) => pub.audioTrack && <AudioView key={pub.trackSid} track={pub.audioTrack} />,

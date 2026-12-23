@@ -19,4 +19,5 @@ respond(200, [
         && text($settings, 'livekit_api_key') !== ''
         && text($settings, 'livekit_api_secret') !== '',
     'team_password' => password_get_info(text($settings, 'team_password_hash'))['algo'] !== null,
+    'email' => mail_from($settings) !== '',
 ]);

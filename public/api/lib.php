@@ -64,6 +64,48 @@ function require_config(): array
     return $config;
 }
 
+function is_name(string $name): bool
+{
+    return preg_match('/^[^\p{Cc}]{1,40}$/uD', $name) === 1;
+}
+
+/** The address invites are sent from, or '' when email is not set up. */
+function mail_from(array $config): string
+{
+    $from = text($config, 'mail_from');
+    $valid = preg_match('/^[a-z0-9._-]+@[a-z0-9.-]+$/iD', $from) === 1
+        && filter_var($from, FILTER_VALIDATE_EMAIL) !== false;
+    return $valid && $from !== 'raza@example.com' && function_exists('mail') ? $from : '';
+}
+
+// Limits are counted in small temporary files, since there is no database. Each file holds the
+// times of recent events and stays locked until it is saved or the request ends.
+
+/** @return array{resource, list<int>} the open file and the times within the last $window seconds */
+function open_times(string $name, array $config, int $window): array
+{
+    $key = hash_hmac('sha256', $name, $config['livekit_api_secret']);
+    $file = fopen(sys_get_temp_dir() . "/raza-guesses-$key", 'c+');
+    if ($file === false || !flock($file, LOCK_EX)) {
+        respond(500, ['error' => 'server']);
+    }
+    $since = time() - $window;
+    $times = array_filter(
+        (array) json_decode((string) stream_get_contents($file), true),
+        static fn($time) => is_int($time) && $time > $since,
+    );
+    return [$file, array_values($times)];
+}
+
+/** @param resource $file */
+function save_times($file, array $times): void
+{
+    rewind($file);
+    ftruncate($file, 0);
+    fwrite($file, json_encode($times));
+    fclose($file);
+}
+
 // A meeting ID is 20 random hex digits plus a 20-digit signature. The signature lets the server
 // recognise its own meetings without a database, so nobody can invent one without the password.
 
