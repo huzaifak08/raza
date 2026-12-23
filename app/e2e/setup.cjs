@@ -72,10 +72,17 @@ const createMeeting = async () => {
 
 /** Joins a meeting on the website. */
 const joinOnWebsite = async (page, link, name) => {
+  const messages = []
+  page.on('console', (message) => messages.push(message.text()))
   await page.goto(link)
   await page.getByLabel('Your name').fill(name)
   await page.getByRole('button', { name: 'Join meeting' }).click()
-  await page.getByRole('button', { name: 'Leave' }).waitFor()
+  try {
+    await page.getByRole('button', { name: 'Leave' }).waitFor()
+  } catch (error) {
+    console.log(`${name} did not get in:`, await page.locator('body').innerText(), messages)
+    throw error
+  }
 }
 
 /** Starts the app and lets it share. `events()` is what it wrote to its log so far. */

@@ -98,13 +98,14 @@ test(async () => {
         sharer = { stop: () => started.child.kill(), events: started.events }
       }
       await viewer.waitForFunction(() => document.querySelector('.picture video')?.videoWidth > 0)
-      await moving.setContent(MOVING)
-      await moving.bringToFront()
+      // In front of the app and of the sharing Chrome window.
       const session = await moving.context().newCDPSession(moving)
       const { windowId } = await session.send('Browser.getWindowForTarget')
-      await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } })
-      await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } })
-      await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'fullscreen' } })
+      for (const windowState of ['normal', 'minimized', 'normal', 'fullscreen']) {
+        await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState } })
+        await sleep(300)
+      }
+      await moving.setContent(MOVING)
       await sleep(6000)
       const result = await watch(viewer, 9000)
       console.log(`speed ${settings.padEnd(18)} ${JSON.stringify(result)}`)
