@@ -164,7 +164,15 @@ class Meeting extends ChangeNotifier {
       track = await LocalVideoTrack.createScreenShareTrack(
         ScreenShareCaptureOptions(sourceId: screen.id, maxFrameRate: 15),
       );
-      _shared = await _me!.publishVideoTrack(track, publishOptions: _screenQuality);
+      _shared = await _me!.publishVideoTrack(
+        track,
+        publishOptions: tryOut.contains('single')
+            ? const VideoPublishOptions(
+                simulcast: false,
+                screenShareEncoding: VideoEncoding(maxFramerate: 15, maxBitrate: 4000 * 1000),
+              )
+            : _screenQuality,
+      );
       await _encodeSimply(track);
       log?.call({'event': 'sharing', 'screen': screen.id, 'hiddenFromVideo': hidden});
     } catch (error) {
@@ -179,6 +187,13 @@ class Meeting extends ChangeNotifier {
     while (sharing) {
       await Future<void>.delayed(const Duration(seconds: 4));
       for (final r in await track.sender?.getStats() ?? const <rtc.StatsReport>[]) {
+        if (r.type == 'candidate-pair' && r.values['availableOutgoingBitrate'] != null) {
+          log?.call({
+            'event': 'stats',
+            'available': r.values['availableOutgoingBitrate'],
+            'rtt': r.values['currentRoundTripTime'],
+          });
+        }
         if (r.type == 'outbound-rtp') {
           log?.call({
             'event': 'stats',
@@ -192,6 +207,10 @@ class Meeting extends ChangeNotifier {
               'encoderImplementation',
               'qualityLimitationReason',
               'hugeFramesSent',
+              'totalEncodeTime',
+              'retransmittedPacketsSent',
+              'pliCount',
+              'bytesSent',
             ])
               k: r.values[k],
           });

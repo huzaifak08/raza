@@ -3,6 +3,7 @@
 // website is measured too, and the app once more on a single processor core.
 // Usage: node app/e2e/speed.cjs <raza.exe> <livekit-server.exe>
 const assert = require('node:assert')
+const os = require('node:os')
 const { execFileSync } = require('node:child_process')
 const { chromium } = require('playwright')
 const { sleep, startServers, test, createMeeting, joinOnWebsite, startApp } = require('./setup.cjs')
@@ -74,13 +75,13 @@ test(async () => {
   const moving = await (await screen.newContext({ viewport: null })).newPage()
   await moving.goto(`data:text/html;charset=utf-8,${encodeURIComponent(MOVING)}`)
 
-  for (const who of ['chrome', 'chrome keep', 'app', 'app ssrc']) {
+  for (const who of process.env.WHO.split(',')) {
     const link = await createMeeting()
     const viewer = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage()
     await joinOnWebsite(viewer, link, 'Bina')
     // A small window gets the half-size copy, like a viewer on slow internet.
     const small = await (await browser.newContext({ viewport: { width: 640, height: 480 } })).newPage()
-    await joinOnWebsite(small, link, 'Small')
+    if (!who.includes('solo')) await joinOnWebsite(small, link, 'Small')
     let sharer, sharerPage
     try {
       if (who.startsWith('chrome')) {
@@ -122,7 +123,7 @@ test(async () => {
         if (who.includes('one core')) {
           execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${started.child.pid}).ProcessorAffinity = 1`])
         }
-        sharer = { stop: () => { console.log('\nDIAG', who, started.events().filter((e) => /encoding|stats|now/.test(e.event)).filter((e, i, l) => i < 1 || i > l.length - 7).map((e) => JSON.stringify(e)).join('\nDIAG ')); started.child.kill() } }
+        sharer = { stop: () => { console.log('\nDIAG', who, started.events().filter((e) => /encoding|stats|now/.test(e.event)).filter((e, i, l) => i < 1 || i > l.length - 14).map((e) => JSON.stringify(e)).join('\nDIAG ')); started.child.kill() } }
       }
       await viewer.waitForFunction(() => document.querySelector('.picture video')?.videoWidth > 0)
       // In front of the app and of the sharing Chrome window.
@@ -134,7 +135,10 @@ test(async () => {
       }
       await sleep(6000)
       const height = await moving.evaluate(() => innerHeight)
-      const [result, smallResult] = await Promise.all([watch(viewer, 9000, height), watch(small, 9000, height)])
+      const before = os.cpus()
+      const [result, smallResult] = await Promise.all([watch(viewer, 9000, height), who.includes('solo') ? {} : watch(small, 9000, height)])
+      const cpu = os.cpus().map((c, i) => { const d = (k) => c.times[k] - before[i].times[k]; return Math.round(100 - (100 * d('idle')) / ['user', 'nice', 'sys', 'idle', 'irq'].reduce((n, k) => n + d(k), 0)) })
+      console.log('\nDIAG cpu', who, cpu.join(' '))
       console.log(`\nspeed ${who}, small copy ${JSON.stringify(smallResult)}`)
       // Once nothing moves, how long until the picture has its full size again.
       await moving.evaluate(() => (window.still = true))
@@ -147,7 +151,7 @@ test(async () => {
       console.log(`\nspeed ${who.padEnd(16)} ${JSON.stringify(result)}`)
       assert(result.fps >= 8 && result.late95 < 600, `${who}: too slow`)
       assert.equal(result.size.split('x')[1], String(height))
-      assert(smallResult.fps >= 1 && smallResult.size !== result.size, `${who}: no working small copy`)
+      if (!who.includes('solo')) assert(smallResult.fps >= 1 && smallResult.size !== result.size, `${who}: no working small copy`)
       {
         const picture = await viewer.screenshot({ type: 'jpeg', quality: 25, clip: { x: 0, y: 0, width: 1000, height: 640 } })
         console.log(`picture: ${picture.toString('base64')}`)
