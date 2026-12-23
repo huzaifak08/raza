@@ -5,6 +5,7 @@ import {
   mdiCheck,
   mdiCursorDefault,
   mdiLinkVariant,
+  mdiMessageTextOutline,
   mdiMicrophoneOutline,
   mdiMicrophoneOff,
   mdiMonitorOff,
@@ -24,6 +25,7 @@ import {
   type Participant,
   type Room,
 } from 'livekit-client'
+import ChatPanel from './ChatPanel.tsx'
 import DeviceButton from './DeviceButton.tsx'
 import { Icon, IconButton } from './IconButton.tsx'
 import InviteDialog from './InviteDialog.tsx'
@@ -31,6 +33,7 @@ import { COLOURS, colourOf, deviceErrorText, mirrorClass } from './media.ts'
 import { AudioView, VideoView } from './MediaViews.tsx'
 import type { Choices } from './PreJoin.tsx'
 import SharedScreen from './SharedScreen.tsx'
+import { useChat } from './useChat.ts'
 import { useRoom } from './useRoom.ts'
 import { useOverlay } from './useOverlay.ts'
 import { useWakeLock } from './useWakeLock.ts'
@@ -39,6 +42,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
   const { meeting, room, choices } = props
   useRoom(room)
   useWakeLock()
+  const chat = useChat(room)
   const me = room.localParticipant
   const [notice, setNotice] = useState('')
   const [inviting, setInviting] = useState(false)
@@ -163,6 +167,12 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
     <SharedScreen room={room} presenter={presenter} cursorsOn={cursorsOn} />
   )
 
+  const peek = chat.peek && (
+    <button type="button" className="peek" onClick={() => chat.setOpen(true)}>
+      <b>{chat.peek.name}</b> <span dir="auto">{chat.peek.text}</span>
+    </button>
+  )
+
   return (
     <div className="call">
       {room.state !== ConnectionState.Connected && (
@@ -175,6 +185,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
             <Tile key={p.identity} participant={p} me={p === me} sharing={p === presenter} />
           ))}
         </div>
+        {chat.open && <ChatPanel chat={chat} />}
       </div>
       {people.length === 1 && !presenter && (
         <p className="hint">You are the only one here. Add people by email, or copy the link and send it yourself.</p>
@@ -185,6 +196,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
           {canFloat && ' Use the small-window button to keep them in view.'}
         </p>
       )}
+      {peek}
       {notice && <div className="notice" role="alert">{notice}</div>}
       <div className="controls">
         <DeviceButton
@@ -258,7 +270,17 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
         <IconButton
           icon={copied ? mdiCheck : mdiLinkVariant}
           label={copied ? 'Copied' : 'Copy link'}
+          className="copy-link"
           onClick={copyLink}
+        />
+        <IconButton
+          icon={mdiMessageTextOutline}
+          label={chat.unread ? `Chat, ${chat.unread} new` : 'Chat'}
+          title="Chat"
+          aria-expanded={chat.open}
+          data-unread={chat.unread || undefined}
+          className={chat.open ? 'active' : ''}
+          onClick={() => chat.setOpen(!chat.open)}
         />
         <IconButton
           icon={mdiPhoneHangup}
@@ -271,6 +293,8 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
         <InviteDialog
           meeting={meeting}
           name={me.name ?? ''}
+          copied={copied}
+          onCopyLink={copyLink}
           onClose={() => setInviting(false)}
         />
       )}
@@ -279,7 +303,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
           (pub) => pub.audioTrack && <AudioView key={pub.trackSid} track={pub.audioTrack} />,
         ),
       )}
-      {pip && createPortal(<div className="pip">{screen ?? <p className="hint">Choose what to share…</p>}</div>, pip.document.body)}
+      {pip && createPortal(<div className="pip">{screen ?? <p className="hint">Choose what to share…</p>}{peek}</div>, pip.document.body)}
     </div>
   )
 }

@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { errorText, sendInvites } from './api.ts'
 
 /** The box for emailing the meeting link to people. */
-export default function InviteDialog(props: { meeting: string; name: string; onClose: () => void }) {
+export default function InviteDialog(props: {
+  meeting: string
+  name: string
+  copied: boolean
+  onCopyLink: () => void
+  onClose: () => void
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [emails, setEmails] = useState('')
   const [busy, setBusy] = useState(false)
@@ -56,6 +62,9 @@ export default function InviteDialog(props: { meeting: string; name: string; onC
         {sent && <p role="status">{sent}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="dialog-buttons">
+          <button type="button" className="copy" onClick={props.onCopyLink}>
+            {props.copied ? 'Copied' : 'Copy link'}
+          </button>
           <button type="button" onClick={() => dialog.current?.close()}>Close</button>
           <button className="primary" disabled={busy || !emails.trim()}>
             {busy ? 'Sending…' : 'Send invite'}

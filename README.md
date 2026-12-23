@@ -3,7 +3,7 @@
 "Raza" means "come" in Pashto. A small web meeting app where everyone can point
 at the shared screen with their own named cursor.
 
-Status: calls, screen sharing, cursors and email invites work. Chat is not built yet.
+Status: calls, screen sharing, cursors, chat and email invites work.
 
 ## Commands
 
