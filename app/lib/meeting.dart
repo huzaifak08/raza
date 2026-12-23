@@ -1,4 +1,3 @@
-import 'dart:io' show Platform;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -9,26 +8,13 @@ import 'package:livekit_client/livekit_client.dart';
 import 'api.dart';
 import 'cursors.dart';
 import 'pointing.dart';
+import 'screen_quality.dart';
 
 /// Must stay the same as COLOURS in src/media.ts.
 const _colours = ['#e5484d', '#0b8bd9', '#2b9a66', '#c2570c', '#8e4ec6'];
 const _noColour = '#6b7280';
 
-/// Must stay the same as src/screenQuality.ts, which explains the numbers. Windows does not tell
-/// LiveKit the size of the screen, so it assumes 1920x1080: 960x540 means half of the real size.
-const _screenQuality = VideoPublishOptions(
-  screenShareEncoding: VideoEncoding(maxFramerate: 15, maxBitrate: 4000 * 1000),
-  screenShareSimulcastLayers: [
-    VideoParameters(
-      dimensions: VideoDimensions(960, 540),
-      encoding: VideoEncoding(maxFramerate: 12, maxBitrate: 700 * 1000),
-    ),
-  ],
-);
-
 /// One call: joining, sharing a screen, and passing the team's cursors on to Windows.
-final _try = (Platform.environment['RAZA_TRY'] ?? '').split('-');
-
 class Meeting extends ChangeNotifier {
   Meeting({this.cursorsInVideo = false, this.log});
 
@@ -36,16 +22,18 @@ class Meeting extends ChangeNotifier {
   final bool cursorsInVideo;
   final void Function(Map<String, Object?> event)? log;
 
-  late final Room _room = Room(
-    roomOptions: RoomOptions(
+  final Room _room = Room(
+    roomOptions: const RoomOptions(
       adaptiveStream: true, // nobody's video is shown here yet, so none is downloaded
-      dynacast: !_try.contains('always') && !_try.contains('q3'),
-      defaultScreenShareCaptureOptions: const ScreenShareCaptureOptions(maxFrameRate: 15),
+      dynacast: true,
+      defaultScreenShareCaptureOptions: ScreenShareCaptureOptions(maxFrameRate: 15),
     ),
   );
   final Cursors _cursors = Cursors();
   late final EventsListener<RoomEvent> _events = _room.createListener();
   LocalTrackPublication? _shared;
+  int _bitrate = 0;
+  bool _guessed = false; // _bitrate, because somebody's speed was not known yet
   bool _busy = false;
   String? _colour;
 
@@ -70,6 +58,7 @@ class Meeting extends ChangeNotifier {
         'Could not join. The meeting may be full (3 people at most), or your connection dropped.',
       );
     }
+    unawaited(_set({'app': 'windows'}));
     _pickColour();
     log?.call({'event': 'joined'});
   }
@@ -78,7 +67,10 @@ class Meeting extends ChangeNotifier {
     _events
       ..on<DataReceivedEvent>(_onData)
       ..on<ParticipantConnectedEvent>((_) => _pickColour())
-      ..on<ParticipantAttributesChanged>((_) => _pickColour())
+      ..on<ParticipantAttributesChanged>((event) {
+        _pickColour();
+        if (event.attributes.containsKey('speed')) unawaited(_adjust());
+      })
       ..on<ParticipantDisconnectedEvent>((event) {
         if (sharing) unawaited(_cursors.leave(event.participant.identity));
         notifyListeners();
@@ -165,21 +157,15 @@ class Meeting extends ChangeNotifier {
       track = await LocalVideoTrack.createScreenShareTrack(
         ScreenShareCaptureOptions(sourceId: screen.id, maxFrameRate: 15),
       );
-      if (_try.contains('wait')) await Future<void>.delayed(const Duration(seconds: 10));
-      _shared = await _me!.publishVideoTrack(
-        track,
-        publishOptions: _try.contains('single')
-            ? const VideoPublishOptions(
-                simulcast: false,
-                screenShareEncoding: VideoEncoding(maxFramerate: 15, maxBitrate: 4000 * 1000),
-              )
-            : _screenQuality,
-      );
-      if (_try.contains('late')) await Future<void>.delayed(const Duration(seconds: 2));
-      if (!_try.contains('none')) await _encodeSimply(track);
-      if (log != null) unawaited(_diagnose(track));
-      unawaited(_later(track));
-      log?.call({'event': 'sharing', 'screen': screen.id, 'hiddenFromVideo': hidden});
+      _bitrate = screenBitrate(_speeds);
+      _guessed = _speeds.contains(null);
+      _shared = await _me!.publishVideoTrack(track, publishOptions: screenQuality(_bitrate));
+      log?.call({
+        'event': 'sharing',
+        'screen': screen.id,
+        'hiddenFromVideo': hidden,
+        'bitrate': _bitrate,
+      });
     } catch (error) {
       log?.call({'event': 'share-failed', 'error': '$error'});
       await track?.stop();
@@ -188,75 +174,35 @@ class Meeting extends ChangeNotifier {
     }
   });
 
-  Future<void> _diagnose(LocalVideoTrack track) async {
-    while (sharing) {
-      await Future<void>.delayed(const Duration(seconds: 1));
-      final o = <String, Object?>{'event': 'stats'};
-      for (final r in await track.sender?.getStats() ?? const []) {
-        if (r.type == 'candidate-pair' && r.values['availableOutgoingBitrate'] != null) {
-          o['avail'] = r.values['availableOutgoingBitrate'];
-        }
-        if (r.type == 'remote-inbound-rtp') o['lost${r.values['ssrc']}'] = r.values['packetsLost'];
-        if (r.type == 'outbound-rtp') {
-          o[r.values['rid'] ?? 'x'] = [
-            for (final k in [
-              'targetBitrate',
-              'framesPerSecond',
-              'framesEncoded',
-              'keyFramesEncoded',
-              'pliCount',
-              'qpSum',
-              'bytesSent',
-              'active',
-              'retransmittedPacketsSent',
-              'qualityLimitationReason',
-            ])
-              r.values[k],
-          ];
-        }
-      }
-      log?.call(o);
-    }
-  }
+  /// What the viewers can download, in megabits per second. This app does not show the screens of
+  /// others yet, so its users do not count.
+  List<double?> get _speeds => [
+    for (final p in _room.remoteParticipants.values)
+      if (p.attributes['app'] == null) double.tryParse(p.attributes['speed'] ?? '')?.clamp(0, 50),
+  ];
 
-  Future<void> _later(LocalVideoTrack track) async {
-    final sender = track.sender!;
-    if (_try.contains('q3')) {
-      await Future<void>.delayed(const Duration(seconds: 3));
-      if (!sharing) return;
-      final p = sender.parameters;
-      for (final e in p.encodings!) {
-        e.ssrc = null;
-        e.active = true;
-      }
-      log?.call({'event': 'small-on', 'done': await sender.setParameters(p)});
-    }
-    if (_try.contains('probe')) {
-      for (var i = 0; i < 10 && sharing; i++) {
-        await Future<void>.delayed(const Duration(seconds: 2));
-        if (!sharing) return;
-        final p = sender.parameters;
-        for (final e in p.encodings!) {
-          e.ssrc = null;
-        }
-        p.encodings!.last.maxBitrate = i.isEven ? 4100 * 1000 : 4000 * 1000;
-        await sender.setParameters(p);
-      }
-    }
-  }
-
-  /// Turns off the layered mode, which LiveKit has no option for.
-  Future<void> _encodeSimply(LocalVideoTrack track) async {
-    final sender = track.sender;
+  /// Sends less if a viewer turns out to be slower. Sends more only once the last one has measured
+  /// for the first time: later speeds, measured while the screen is still, say too little about what
+  /// happens when it moves.
+  Future<void> _adjust() async {
+    final sender = _shared?.track?.sender;
     if (sender == null) return;
+    final speeds = _speeds;
+    final bitrate = screenBitrate(speeds, now: _bitrate);
+    final mayGrow = _guessed && !speeds.contains(null);
+    if (bitrate == _bitrate || bitrate > _bitrate && !mayGrow) return;
+    _guessed = speeds.contains(null);
+    _bitrate = bitrate;
     final parameters = sender.parameters;
     for (final encoding in parameters.encodings ?? const []) {
-      encoding.scalabilityMode = 'L1T1';
-      // Out of date since the call was set up, and WebRTC refuses all changes if this one differs.
+      encoding.maxBitrate = bitrate;
+      // WebRTC refuses all changes because of these two: out of date since the call was set up, and
+      // empty instead of missing.
       encoding.ssrc = null;
+      if (encoding.scalabilityMode?.isEmpty ?? false) encoding.scalabilityMode = null;
     }
-    if (_try.contains('q3')) parameters.encodings!.first.active = false;
-    if (!await sender.setParameters(parameters)) log?.call({'event': 'encoding-refused'});
+    final done = await sender.setParameters(parameters);
+    log?.call({'event': 'bitrate', 'bitrate': bitrate, 'done': done});
   }
 
   Future<void> stopSharing() => _whileBusy(() async {

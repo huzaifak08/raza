@@ -74,46 +74,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: q30
+          - name: call
+            run: node app/e2e/windows.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: speed
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app q3,app q3' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: q31
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app q3,app q3' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: q32
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app q3,app q3' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: q33
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app q3,app q3' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: q34
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app q3,app q3' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: q35
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app q3,app q3' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: probe6
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app probe,app probe' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: probe7
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app probe,app probe' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: probe8
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app probe,app probe' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: probe9
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app probe,app probe' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+              node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

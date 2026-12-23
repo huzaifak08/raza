@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raza/api.dart';
 import 'package:raza/main.dart';
 import 'package:raza/pointing.dart';
+import 'package:raza/screen_quality.dart';
 
 void main() {
   final id = 'a1' * 20;
@@ -22,6 +23,16 @@ void main() {
     ]) {
       expect(MeetingLink.parse(bad), isNull, reason: bad);
     }
+  });
+
+  test('sends the screen no faster than the slowest viewer can receive', () {
+    expect(screenBitrate([]), 4000000);
+    expect(screenBitrate([50, 5.8]), 4000000);
+    expect(screenBitrate([50, 2]), 1400000);
+    expect(screenBitrate([50, null]), 1400000); // not measured yet
+    expect(screenBitrate([0]), 500000);
+    // 2 Mbps viewers who joined later, and measured only what the video had left over for them.
+    expect(screenBitrate([0.3], now: 4000000), 1610000);
   });
 
   test('reads the website\'s cursor messages and ignores anything else', () {

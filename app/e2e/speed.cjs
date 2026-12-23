@@ -1,6 +1,6 @@
 // How smooth and how late the shared screen is for viewers: a scrolling page that contains the time is
 // shared by the app, and read back from the video on the website. Chrome sharing on the
-// website is measured too, and the app also with fewer processor cores.
+// website is measured too, and the app once more on a single processor core.
 // Usage: node app/e2e/speed.cjs <raza.exe> <livekit-server.exe>
 const assert = require('node:assert')
 const { execFileSync } = require('node:child_process')
@@ -74,11 +74,11 @@ test(async () => {
   const moving = await (await screen.newContext({ viewport: null })).newPage()
   await moving.goto(`data:text/html;charset=utf-8,${encodeURIComponent(MOVING)}`)
 
-  for (const who of process.env.WHO.split(',')) {
+  for (const who of ['chrome', 'app', 'app on one core']) {
     const link = await createMeeting()
     const viewer = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage()
     await joinOnWebsite(viewer, link, 'Bina')
-    // A small window gets the half-size copy, like a viewer on slow internet.
+    // From Chrome, a small window gets the half-size copy, like a viewer on slow internet.
     const small = await (await browser.newContext({ viewport: { width: 640, height: 480 } })).newPage()
     await joinOnWebsite(small, link, 'Small')
     let sharer
@@ -89,16 +89,11 @@ test(async () => {
         await page.getByRole('button', { name: 'Share screen' }).click()
         sharer = { stop: () => page.context().close() }
       } else {
-        process.env.RAZA_TRY = who.split(' ')[1] ?? ''
         const started = await startApp(app, link)
-        const t0 = Date.now()
-        if (who.includes(' core')) {
-          execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${started.child.pid}).ProcessorAffinity = ${who.includes('two') ? 3 : 1}`])
+        if (who.includes('one core')) {
+          execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${started.child.pid}).ProcessorAffinity = 1`])
         }
-        sharer = { stop: () => {
-          for (const e of started.events().filter((e) => e.event === 'stats')) console.log(`\nDIAG ${who} ${((e.at - t0) / 1000).toFixed(0)}s avail ${Math.round(e.avail / 1e3)} ` + ['q', 'h', 'x'].filter((k) => e[k]).map((k) => `${k} ${Math.round(e[k][0] / 1e3)}k fps ${e[k][1]} n ${e[k][2]} key ${e[k][3]} pli ${e[k][4]} ${e[k][7] ? '' : 'PAUSED'} rtx ${e[k][8]}`).join(' | '))
-          started.child.kill()
-        } }
+        sharer = { stop: () => started.child.kill() }
       }
       await viewer.waitForFunction(() => document.querySelector('.picture video')?.videoWidth > 0)
       // In front of the app and of the sharing Chrome window.
@@ -108,12 +103,10 @@ test(async () => {
         await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState } })
         await sleep(300)
       }
-      // When the computer is very busy at the start (first start on a new machine, a single core),
-      // WebRTC believes the connection is slow. It corrects that by itself, in about 20 seconds.
-      await sleep(/first|one core/.test(who) ? 31_000 : 6000)
+      await sleep(6000)
       const height = await moving.evaluate(() => innerHeight)
       const [result, smallResult] = await Promise.all([watch(viewer, 9000, height), watch(small, 9000, height)])
-      console.log(`\nspeed ${who}, small copy ${JSON.stringify(smallResult)}`)
+      console.log(`\nspeed ${who}, small window ${JSON.stringify(smallResult)}`)
       // Once nothing moves, how long until the picture has its full size again.
       await moving.evaluate(() => (window.still = true))
       const from = Date.now()
@@ -125,7 +118,7 @@ test(async () => {
       console.log(`\nspeed ${who.padEnd(16)} ${JSON.stringify(result)}`)
       assert(result.fps >= 8 && result.late95 < 600, `${who}: too slow`)
       assert.equal(result.size.split('x')[1], String(height))
-      assert(smallResult.fps >= 1 && smallResult.size !== result.size, `${who}: no working small copy`)
+      if (who === 'chrome') assert(smallResult.fps >= 1 && smallResult.size !== result.size, 'no working small copy')
       {
         const picture = await viewer.screenshot({ type: 'jpeg', quality: 25, clip: { x: 0, y: 0, width: 1000, height: 640 } })
         console.log(`picture: ${picture.toString('base64')}`)

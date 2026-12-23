@@ -1,10 +1,10 @@
 import { type LocalTrack, LocalVideoTrack, type TrackPublishOptions, VideoPreset } from 'livekit-client'
 
 /**
- * Must stay the same as in app/lib/meeting.dart. Keeps a scrolling page smooth: the usual 2.5 Mbps in
- * layered mode left only 3 to 5 pictures per second. There is a second, half-size copy, because
- * viewers on slow internet get a frozen picture without one. Its frame rate must differ from the
- * main one: otherwise the browser ties the two together and both skip pictures.
+ * Keeps a scrolling page smooth: the usual 2.5 Mbps in layered mode left only 3 to 5 pictures per
+ * second. There is a second, half-size copy, because viewers on slow internet get a frozen picture
+ * without one. Its frame rate must differ from the main one: otherwise the browser ties the two
+ * together and both skip pictures.
  */
 const MAIN = { maxBitrate: 4_000_000, maxFramerate: 15 }
 const SMALL = { maxBitrate: 700_000, maxFramerate: 12 }

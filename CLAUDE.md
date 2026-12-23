@@ -17,7 +17,7 @@ See README.md for commands and layout.
 
 - Create and join by link, with a camera and mic check
 - Camera, mic, one screen share at a time, chat, email invites
-- The shared screen is sent as a sharp copy (up to 4 Mbps) and a half-size one for slow viewers. The numbers were measured; do not change them without `app/e2e/speed.cjs` (`src/screenQuality.ts`, the same in `app/lib/meeting.dart`)
+- The shared screen is sent as a sharp copy (up to 4 Mbps) and a half-size one for slow viewers. The numbers were measured; do not change them without `app/e2e/speed.cjs` (`src/screenQuality.ts`)
 - Named, coloured cursors on the shared screen only, positioned relative to the video picture
 - Click to ping, cursors fade when idle, presenter can turn them off
 - Presenter sees cursors in the app tab or a floating preview, not over other apps
@@ -34,6 +34,7 @@ See README.md for commands and layout.
 - Flutter, so it can become a mobile app later. Windows only for now. The website stays as it is
 - Uses the website's API, cursor messages and attributes: app and website users share a call. Change both when one changes (`src/pointing.ts`, `src/media.ts`)
 - Cursors are native windows over the whole shared monitor, left out of the video (`cursor_overlay.cpp`). If Windows can't leave them out, the app sets `overlay` to the whole picture
+- It sends one copy of the screen, no faster than the slowest viewer's shared speed: two copies often started badly on Windows (`screen_quality.dart`)
 - GitHub Actions builds it and tests a real call on Windows (`windows.yml`); the app is that run's download. It is unsigned
 - The design, chat, camera and an installer come only after the test works on real computers
 
