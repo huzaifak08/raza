@@ -25,7 +25,7 @@ See README.md for commands and layout.
 - Each name shows a signal icon (weak, normal, strong) and the person's download speed. Browsers do not reveal it, so everyone times a small download every minute (`connection.ts`)
 - The meeting's duration counts from when the first person joined and is the same for everyone (`Duration.tsx`)
 - The camera is off when joining
-- Phones and tablets join in the browser: one finger points, two fingers zoom the shared screen. They cannot share their own screen, because mobile browsers do not allow it
+- Phones and tablets join in the browser: one finger points, two fingers zoom the shared screen. iPhones can share their own screen from iOS 27 on. Android browsers do not allow it (checked December 2026), so the button is hidden there
 - Look: colours and shapes follow qlu.ai (dark violet, orange accent, frosted glass, pills, Inter), with Raza's own name, logo and wording. The colours are variables at the top of `src/index.css`
 
 Not in version 1: recording, transcripts, calendar, remote control, desktop or mobile apps.

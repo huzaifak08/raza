@@ -44,6 +44,9 @@ import { useRoom } from './useRoom.ts'
 import { useOverlay, type OverlayProblem } from './useOverlay.ts'
 import { useWakeLock } from './useWakeLock.ts'
 
+/** Safari takes these as the largest size. A phone's screen is tall, and can be turned. */
+const PHONE_SCREEN = { width: 1920, height: 1920, frameRate: 15 }
+
 const PROBLEMS: Record<OverlayProblem, string> = {
   screen:
     'You are sharing your entire screen. To see them on the page, share a Chrome tab or Chrome window instead.',
@@ -124,6 +127,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
   }
 
   async function share() {
+    const isPhone = matchMedia('(pointer: coarse)').matches
     setSharing(true)
     let tracks: LocalTrack[] = []
     try {
@@ -132,7 +136,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
         systemAudio: 'exclude', // whole-computer sound would echo everyone's voice back
         selfBrowserSurface: 'exclude',
         surfaceSwitching: 'include',
-        resolution: ScreenSharePresets.h1080fps15.resolution,
+        resolution: isPhone ? PHONE_SCREEN : ScreenSharePresets.h1080fps15.resolution,
         contentHint: 'detail',
       })
       // Browsers only open the preview during a click, so it cannot wait for the screen picker.
