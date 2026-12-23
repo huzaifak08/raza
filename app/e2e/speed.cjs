@@ -12,17 +12,18 @@ const media = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-st
 // The time as black and white blocks at the top, moving text below.
 const MOVING = `<body style="margin:0;overflow:hidden;background:#fff;font:15px Segoe UI"><canvas id=c height=48 style="display:block;position:relative;z-index:1"></canvas><div id=t style="will-change:transform;columns:3"></div><script>
 t.textContent = Array.from({ length: 6000 }, (_, i) => 'word' + (i * 7919) % 9973).join(' ')
-c.width = innerWidth; const g = c.getContext('2d')
+const g = c.getContext('2d')
 ;(function draw() {
+  if (c.width !== innerWidth) c.width = innerWidth
   const now = Date.now(), w = innerWidth / ${BITS}
   for (let i = 0; i < ${BITS}; i++) { g.fillStyle = (now >> i) & 1 ? '#fff' : '#000'; g.fillRect(i * w, 0, w + 1, 48) }
-  t.style.transform = 'translateY(' + (-(now / 4) % 600) + 'px)'
+  if (!window.still) t.style.transform = 'translateY(' + (-(now / 4) % 600) + 'px)'
   requestAnimationFrame(draw)
 })()</script>`
 
-const watch = (viewer, ms) =>
+const watch = (viewer, ms, height) =>
   viewer.evaluate(
-    ([ms, BITS]) =>
+    ([ms, BITS, height]) =>
       new Promise((resolve) => {
         const video = document.querySelector('.picture video')
         const canvas = document.createElement('canvas')
@@ -33,7 +34,7 @@ const watch = (viewer, ms) =>
           const now = Date.now()
           canvas.width = video.videoWidth
           canvas.height = 1
-          context.drawImage(video, 0, Math.round((20 / screenHeight) * video.videoHeight), video.videoWidth, 1, 0, 0, video.videoWidth, 1)
+          context.drawImage(video, 0, Math.round((24 / height) * video.videoHeight), video.videoWidth, 1, 0, 0, video.videoWidth, 1)
           let sent = 0
           for (let i = 0; i < BITS; i++) {
             const x = Math.floor(((i + 0.5) * video.videoWidth) / BITS)
@@ -43,7 +44,6 @@ const watch = (viewer, ms) =>
           frames.push({ now, sent, late })
           if (performance.now() < end) video.requestVideoFrameCallback(onFrame)
         }
-        const screenHeight = 1080
         video.requestVideoFrameCallback(onFrame)
         setTimeout(() => {
           const real = frames.filter((f, i) => f.late < 20000 && f.sent !== frames[i - 1]?.sent)
@@ -59,7 +59,7 @@ const watch = (viewer, ms) =>
           })
         }, ms + 200)
       }),
-    [ms, BITS],
+    [ms, BITS, height],
   )
 
 const short = (events) => {
@@ -111,7 +111,16 @@ test(async () => {
         await sleep(300)
       }
       await sleep(6000)
-      const result = await watch(viewer, 9000)
+      const height = await moving.evaluate(() => innerHeight)
+      const result = await watch(viewer, 9000, height)
+      // Once nothing moves, how long until the picture has its full size again.
+      await moving.evaluate(() => (window.still = true))
+      const from = Date.now()
+      const full = await viewer
+        .waitForFunction((h) => document.querySelector('.picture video').videoHeight >= h, height, { timeout: 12_000 })
+        .then(() => Date.now() - from, () => 'never')
+      await moving.evaluate(() => (window.still = false))
+      Object.assign(result, { screen: height, fullSizeAfter: full })
       console.log(`\nspeed ${settings.padEnd(18)} ${JSON.stringify(result)}`)
       console.log(`      ${short(sharer.events())}`)
       {

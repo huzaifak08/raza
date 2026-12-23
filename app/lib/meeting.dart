@@ -167,7 +167,11 @@ class Meeting extends ChangeNotifier {
           simulcast: !tryOut.contains('single'),
           screenShareEncoding: VideoEncoding(
             maxFramerate: tryOut.contains('30') ? 30 : 15,
-            maxBitrate: tryOut.contains('4m') ? 4000000 : 2500000,
+            maxBitrate: tryOut.contains('4m')
+                ? 4000000
+                : tryOut.contains('6m')
+                ? 6000000
+                : 2500000,
           ),
           degradationPreference: tryOut.contains('rate')
               ? DegradationPreference.maintainFramerate
