@@ -151,11 +151,50 @@ async function run(browser, inVideo) {
 
       const measure = async (moving) => {
         const [cpu, at] = [cpuSeconds(process.pid), Date.now()]
-        while (Date.now() - at < 8000) moving ? await point(0.2 + Math.random() * 0.6, 0.5, 3) : await sleep(200)
+        while (Date.now() - at < 8000) {
+          if (moving) await point(0.2 + Math.random() * 0.6, 0.5, 3)
+          else await sleep(200)
+        }
         return ((cpuSeconds(process.pid) - cpu) / ((Date.now() - at) / 1000)) * 100
       }
       const [still, moving] = [await measure(false), await measure(true)]
       console.log(`processor use of the app, % of one core: ${still.toFixed(0)} still, ${moving.toFixed(0)} while a cursor moves (${os.cpus().length} cores)`)
+
+      // A real mouse click on "Stop sharing", through Bina's cursor.
+      const button = await viewer.evaluate(() => {
+        const video = document.querySelector('.picture video')
+        const canvas = document.createElement('canvas')
+        const W = (canvas.width = video.videoWidth)
+        const H = (canvas.height = video.videoHeight)
+        const context = canvas.getContext('2d')
+        context.drawImage(video, 0, 0)
+        const { data } = context.getImageData(0, 0, W, H)
+        for (let y = 0; y < H; y++) {
+          const orange = []
+          for (let x = 0; x < W; x++) {
+            const [r, g, b] = data.slice((y * W + x) * 4)
+            if (r > 200 && g > 60 && g < 130 && b < 60) orange.push(x)
+          }
+          if (orange.length > 250) return { x: orange[orange.length >> 1] / W, y: (y + 12) / H }
+        }
+      })
+      assert(button, 'the button is in the video')
+      const from = events().length
+      await point(button.x, button.y)
+      await viewer.mouse.down()
+      await viewer.mouse.up()
+      const above = await until('the cursor is on the button', () =>
+        events().slice(from).find((e) => e.event === 'probe'),
+      )
+      assert(above.visible)
+      const at = `${above.x + 5}, ${above.y + 8}` // inside the arrow
+      execFileSync('powershell', ['-NoProfile', '-c', `
+        Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);'
+        [W.U]::SetCursorPos(${at}); Start-Sleep -Milliseconds 200
+        [W.U]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [W.U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)`])
+      await until('the app stops sharing', () => events().find((e) => e.event === 'stopped'))
+      await viewer.locator('.picture video').waitFor({ state: 'detached' })
+      ok('a real click goes through the cursor and stops sharing, also for viewers')
     }
   } catch (error) {
     console.log('app log:', JSON.stringify(events().slice(-15)))
