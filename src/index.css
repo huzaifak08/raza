@@ -284,20 +284,24 @@ dialog p { overflow-wrap: anywhere; }
   font-size: 1.75rem;
   color: #fff;
 }
-.name {
-  position: absolute;
-  left: 0.5rem;
-  bottom: 0.5rem;
-  max-width: calc(100% - 1rem);
+.label { position: absolute; left: 0.5rem; bottom: 0.5rem; display: flex; gap: 0.35rem; max-width: calc(100% - 1rem); }
+.name, .connection {
   padding: 0.2rem 0.5rem;
   border-radius: 1rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   background: #000a;
   font-size: 0.85rem;
-  pointer-events: none;
 }
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.connection { flex: none; display: flex; align-items: center; gap: 0.25rem; }
+.connection .icon { width: 1rem; height: 1rem; }
+.connection.weak .icon { color: #ff6b6b; }
+.connection.normal .icon { color: #ffc24b; }
+.connection.strong .icon { color: #4cd787; }
+/* Small tiles have no room for both in one row. */
+.presenting .label { position: static; }
+.presenting .name { position: absolute; left: 0.5rem; bottom: 0.5rem; max-width: calc(100% - 1rem); }
+.presenting .connection { position: absolute; left: 0.5rem; top: 0.5rem; }
 .name i { display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.4rem; border-radius: 50%; }
 .controls {
   display: flex;
@@ -531,7 +535,11 @@ dialog p { overflow-wrap: anywhere; }
   .content { gap: 0.5rem; padding: 0.5rem; }
   .tiles { gap: 0.5rem; }
   .presenting .avatar { width: 2.5rem; height: 2.5rem; font-size: 1.1rem; }
-  .presenting .name { left: 0.25rem; bottom: 0.25rem; max-width: calc(100% - 0.5rem); font-size: 0.75rem; }
+  .presenting .name { position: absolute; left: 0.25rem; bottom: 0.25rem; max-width: calc(100% - 0.5rem); font-size: 0.75rem; }
+  .presenting .connection { top: 0.25rem; bottom: auto; left: 0.25rem; padding: 0.15rem 0.4rem; font-size: 0.65rem; }
+  .presenting .connection .icon { width: 0.8rem; height: 0.8rem; }
+  .presenting .muted-mark { top: 0.25rem; right: 0.25rem; padding: 0.2rem; }
+  .presenting .muted-mark .icon { width: 0.9rem; height: 0.9rem; }
   .hint { font-size: 0.9rem; }
   /* Near the top, so the keyboard does not cover it. */
   dialog.card { margin-top: calc(1rem + env(safe-area-inset-top)); }
@@ -573,7 +581,11 @@ dialog p { overflow-wrap: anywhere; }
   .presenting .tiles { flex: 0 0 7rem; grid-auto-flow: row; grid-auto-columns: auto; }
   .content:not(.presenting) .tiles:not([data-count='1']) { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); }
   .presenting .avatar { width: 2.25rem; height: 2.25rem; font-size: 1rem; }
-  .presenting .name { left: 0.25rem; bottom: 0.25rem; max-width: calc(100% - 0.5rem); font-size: 0.75rem; }
+  .presenting .name { position: absolute; left: 0.25rem; bottom: 0.25rem; max-width: calc(100% - 0.5rem); font-size: 0.75rem; }
+  .presenting .connection { top: 0.25rem; bottom: auto; left: 0.25rem; padding: 0.15rem 0.4rem; font-size: 0.65rem; }
+  .presenting .connection .icon { width: 0.8rem; height: 0.8rem; }
+  .presenting .muted-mark { top: 0.25rem; right: 0.25rem; padding: 0.2rem; }
+  .presenting .muted-mark .icon { width: 0.9rem; height: 0.9rem; }
 }
 /* Full screen: only the shared screen, with the chat beside it when it is open. */
 .call.full { padding: 0; background: #000; }

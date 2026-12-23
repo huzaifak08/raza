@@ -15,6 +15,7 @@ const EVENTS = [
   RoomEvent.TrackUnmuted,
   RoomEvent.ActiveSpeakersChanged,
   RoomEvent.ConnectionStateChanged,
+  RoomEvent.ConnectionQualityChanged,
   RoomEvent.AudioPlaybackStatusChanged,
   RoomEvent.ActiveDeviceChanged,
 ] as const

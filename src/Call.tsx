@@ -12,6 +12,9 @@ import {
   mdiMonitorShare,
   mdiPhoneHangup,
   mdiPictureInPictureBottomRight,
+  mdiSignalCellular1,
+  mdiSignalCellular2,
+  mdiSignalCellular3,
   mdiVideoOffOutline,
   mdiVideoOutline,
   mdiVolumeHigh,
@@ -26,6 +29,7 @@ import {
   type Room,
 } from 'livekit-client'
 import ChatPanel from './ChatPanel.tsx'
+import { connectionOf, useSpeed } from './connection.ts'
 import DeviceButton from './DeviceButton.tsx'
 import { Icon, IconButton } from './IconButton.tsx'
 import InviteDialog from './InviteDialog.tsx'
@@ -52,6 +56,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
   const { meeting, room, choices } = props
   useRoom(room)
   useWakeLock()
+  useSpeed(room)
   const chat = useChat(room)
   const me = room.localParticipant
   const [notice, setNotice] = useState('')
@@ -387,17 +392,35 @@ function Tile(props: { participant: Participant; me: boolean; sharing: boolean }
           {[...(participant.name ?? '?')][0]?.toUpperCase()}
         </span>
       )}
-      <span className="name">
-        <i style={{ background: colour }} />
-        {participant.name}
-        {me && ' (you)'}
-        {sharing && ' · sharing'}
-      </span>
+      <div className="label">
+        <span className="name">
+          <i style={{ background: colour }} />
+          {participant.name}
+          {me && ' (you)'}
+          {sharing && ' · sharing'}
+        </span>
+        <Connection participant={participant} />
+      </div>
       {!participant.isMicrophoneEnabled && (
         <span className="muted-mark" role="img" aria-label={`${participant.name} is muted`}>
           <Icon path={mdiMicrophoneOff} />
         </span>
       )}
     </div>
+  )
+}
+
+const SIGNAL = { weak: mdiSignalCellular1, normal: mdiSignalCellular2, strong: mdiSignalCellular3 }
+
+function Connection({ participant }: { participant: Participant }) {
+  const connection = connectionOf(participant)
+  if (!connection) return null
+  const { strength, speed } = connection
+  const text = `${strength[0].toUpperCase()}${strength.slice(1)} connection${speed ? `, ${speed} download` : ''}`
+  return (
+    <span className={`connection ${strength}`} role="img" aria-label={text} title={text}>
+      <Icon path={SIGNAL[strength]} />
+      {speed}
+    </span>
   )
 }
