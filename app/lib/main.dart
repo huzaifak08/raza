@@ -114,13 +114,7 @@ class _HomeState extends State<Home> {
       _joining = true;
       _message = null;
     });
-    final meeting = Meeting(
-      tryOut: widget.options.logFile == null
-          ? const []
-          : (Platform.environment['RAZA_TRY'] ?? '').split(','),
-      cursorsInVideo: widget.options.inVideo,
-      log: widget.options.log,
-    );
+    final meeting = Meeting(cursorsInVideo: widget.options.inVideo, log: widget.options.log);
     try {
       await meeting.join(link, name);
       meeting.addListener(_onChange);

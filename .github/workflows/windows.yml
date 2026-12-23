@@ -74,26 +74,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: weba
-            web: ''
+          - name: call
+            run: node app/e2e/windows.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: speed
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='chrome new later,chrome new later' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: webb
-            web: ''
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app always,app,app always' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: appa
-            web: ''
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app,app always,app' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: appb
-            web: ''
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              WHO='app always solo,app always' node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
+              node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -115,7 +101,6 @@ jobs:
           echo "$LIVEKIT_SHA256  livekit.zip" | sha256sum -c
           7z x -y -bso0 livekit.zip -olivekit
           npm ci
-          if [ '${{ matrix.web }}' = old ]; then git fetch --depth 1 origin 360e766f2e5e72ea91a2669a506280814427359b; git checkout FETCH_HEAD -- src; fi
           npm run build
           npm install --no-save playwright
           npx playwright install chromium > /dev/null

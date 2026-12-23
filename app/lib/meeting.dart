@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart'
     show DesktopCapturerSource, SourceType, desktopCapturer;
-import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc show StatsReport;
 import 'package:livekit_client/livekit_client.dart';
 
 import 'api.dart';
@@ -28,18 +27,17 @@ const _screenQuality = VideoPublishOptions(
 
 /// One call: joining, sharing a screen, and passing the team's cursors on to Windows.
 class Meeting extends ChangeNotifier {
-  Meeting({this.cursorsInVideo = false, this.log, this.tryOut = const []});
-  final List<String> tryOut;
+  Meeting({this.cursorsInVideo = false, this.log});
 
   /// Only for the automatic test: lets the viewers' video show the cursors.
   final bool cursorsInVideo;
   final void Function(Map<String, Object?> event)? log;
 
-  late final Room _room = Room(
-    roomOptions: RoomOptions(
+  final Room _room = Room(
+    roomOptions: const RoomOptions(
       adaptiveStream: true, // nobody's video is shown here yet, so none is downloaded
-      dynacast: !tryOut.contains('always'),
-      defaultScreenShareCaptureOptions: const ScreenShareCaptureOptions(maxFrameRate: 15),
+      dynacast: true,
+      defaultScreenShareCaptureOptions: ScreenShareCaptureOptions(maxFrameRate: 15),
     ),
   );
   final Cursors _cursors = Cursors();
@@ -164,15 +162,7 @@ class Meeting extends ChangeNotifier {
       track = await LocalVideoTrack.createScreenShareTrack(
         ScreenShareCaptureOptions(sourceId: screen.id, maxFrameRate: 15),
       );
-      _shared = await _me!.publishVideoTrack(
-        track,
-        publishOptions: tryOut.contains('single')
-            ? const VideoPublishOptions(
-                simulcast: false,
-                screenShareEncoding: VideoEncoding(maxFramerate: 15, maxBitrate: 4000 * 1000),
-              )
-            : _screenQuality,
-      );
+      _shared = await _me!.publishVideoTrack(track, publishOptions: _screenQuality);
       await _encodeSimply(track);
       log?.call({'event': 'sharing', 'screen': screen.id, 'hiddenFromVideo': hidden});
     } catch (error) {
@@ -183,48 +173,6 @@ class Meeting extends ChangeNotifier {
     }
   });
 
-  Future<void> _diagnose(LocalVideoTrack track) async {
-    while (sharing) {
-      await Future<void>.delayed(const Duration(seconds: 4));
-      for (final r in await track.sender?.getStats() ?? const <rtc.StatsReport>[]) {
-        if (r.type == 'candidate-pair' && r.values['availableOutgoingBitrate'] != null) {
-          log?.call({
-            'event': 'stats',
-            'available': r.values['availableOutgoingBitrate'],
-            'rtt': r.values['currentRoundTripTime'],
-          });
-        }
-        if (r.type == 'outbound-rtp') {
-          log?.call({
-            'event': 'stats',
-            for (final k in [
-              'rid',
-              'frameWidth',
-              'framesPerSecond',
-              'framesEncoded',
-              'targetBitrate',
-              'scalabilityMode',
-              'encoderImplementation',
-              'qualityLimitationReason',
-              'hugeFramesSent',
-              'totalEncodeTime',
-              'retransmittedPacketsSent',
-              'pliCount',
-              'bytesSent',
-            ])
-              k: r.values[k],
-          });
-        }
-      }
-      // ignore: invalid_use_of_internal_member
-      final now = (await _room.engine.publisher?.pc.getSenders())
-          ?.where((s) => s.track?.kind == 'video')
-          .map((s) => s.parameters.toMap()['encodings'])
-          .toList();
-      log?.call({'event': 'now', 'encodings': now});
-    }
-  }
-
   /// Turns off the layered mode, which LiveKit has no option for.
   Future<void> _encodeSimply(LocalVideoTrack track) async {
     final sender = track.sender;
@@ -232,24 +180,10 @@ class Meeting extends ChangeNotifier {
     final parameters = sender.parameters;
     for (final encoding in parameters.encodings ?? const []) {
       encoding.scalabilityMode = 'L1T1';
-      // This is out of date by now, and a changed one makes WebRTC refuse everything.
-      if (!tryOut.contains('ssrc')) encoding.ssrc = null;
+      // Out of date since the call was set up, and WebRTC refuses all changes if this one differs.
+      encoding.ssrc = null;
     }
-    if (tryOut.contains('t1')) {
-      for (final e in parameters.encodings ?? const []) {
-        e.numTemporalLayers = 1;
-      }
-    }
-    final before = parameters.toMap()['encodings'];
-    if (!tryOut.contains('none')) {
-      try {
-        final done = await sender.setParameters(parameters);
-        log?.call({'event': 'encoding', 'done': done, 'asked': before});
-      } catch (error) {
-        log?.call({'event': 'encoding', 'error': '$error', 'asked': before});
-      }
-    }
-    if (log != null) unawaited(_diagnose(track));
+    if (!await sender.setParameters(parameters)) log?.call({'event': 'encoding-refused'});
   }
 
   Future<void> stopSharing() => _whileBusy(() async {
