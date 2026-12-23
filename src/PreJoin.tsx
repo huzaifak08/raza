@@ -10,6 +10,7 @@ import { mdiMicrophone, mdiMicrophoneOff, mdiVideo, mdiVideoOff } from '@mdi/js'
 import { errorText } from './api.ts'
 import { Icon, IconButton } from './IconButton.tsx'
 import { deviceErrorText } from './media.ts'
+import Page from './Page.tsx'
 
 export type Choices = {
   name: string
@@ -105,9 +106,8 @@ export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Prom
   const list = (kind: MediaDeviceKind) => devices.filter((d) => d.kind === kind && d.deviceId)
 
   return (
-    <main className="page">
+    <Page>
       <form className="card wide" onSubmit={submit}>
-        <h1>Ready to join?</h1>
         <div className="preview">
           {camera && !cameraError ? (
             <video ref={video} className="mirror" autoPlay playsInline muted />
@@ -135,46 +135,49 @@ export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Prom
             />
           </div>
         </div>
-        <div className="devices">
-          <Icon path={mdiMicrophone} />
-          <DeviceSelect
-            label="Microphone to use"
-            devices={list('audioinput')}
-            value={micId}
-            onChange={(id) => {
-              setMicError('')
-              change({ micId: id })
-            }}
-          />
-          <Icon path={mdiVideo} />
-          <DeviceSelect
-            label="Camera to use"
-            devices={list('videoinput')}
-            value={cameraId}
-            onChange={(id) => {
-              setCameraError('')
-              change({ cameraId: id })
-            }}
-          />
+        <div className="join">
+          <h1>Ready to join?</h1>
+          <div className="devices">
+            <Icon path={mdiMicrophone} />
+            <DeviceSelect
+              label="Microphone to use"
+              devices={list('audioinput')}
+              value={micId}
+              onChange={(id) => {
+                setMicError('')
+                change({ micId: id })
+              }}
+            />
+            <Icon path={mdiVideo} />
+            <DeviceSelect
+              label="Camera to use"
+              devices={list('videoinput')}
+              value={cameraId}
+              onChange={(id) => {
+                setCameraError('')
+                change({ cameraId: id })
+              }}
+            />
+          </div>
+          {mic && !micError && <div className="meter" ref={meter} title="Microphone level" />}
+          {micError && <p className="error">{micError}</p>}
+          <label>
+            Your name
+            <input
+              required
+              maxLength={40}
+              autoComplete="name"
+              value={choices.name}
+              onChange={(e) => change({ name: e.target.value })}
+            />
+          </label>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="primary" disabled={busy || !choices.name.trim()}>
+            {busy ? 'Joining…' : 'Join meeting'}
+          </button>
         </div>
-        {mic && !micError && <div className="meter" ref={meter} title="Microphone level" />}
-        {micError && <p className="error">{micError}</p>}
-        <label>
-          Your name
-          <input
-            required
-            maxLength={40}
-            autoComplete="name"
-            value={choices.name}
-            onChange={(e) => change({ name: e.target.value })}
-          />
-        </label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary" disabled={busy || !choices.name.trim()}>
-          {busy ? 'Joining…' : 'Join meeting'}
-        </button>
       </form>
-    </main>
+    </Page>
   )
 }
 

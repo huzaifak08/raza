@@ -8,6 +8,7 @@ import {
 } from 'livekit-client'
 import { errorText, joinMeeting } from './api.ts'
 import Call from './Call.tsx'
+import Page from './Page.tsx'
 import PreJoin, { type Choices } from './PreJoin.tsx'
 
 type Phase =
@@ -48,13 +49,13 @@ export default function Meeting({ id }: { id: string }) {
   if (phase.name === 'call') return <Call room={phase.room} choices={phase.choices} />
   if (phase.name === 'prejoin') return <PreJoin onJoin={join} />
   return (
-    <main className="page">
-      <div className="card">
+    <Page>
+      <div className="card centred">
         <h1>{phase.message}</h1>
         <button className="primary" onClick={() => setPhase({ name: 'prejoin' })}>Rejoin</button>
         <a href="/">Back to home</a>
       </div>
-    </main>
+    </Page>
   )
 }
 

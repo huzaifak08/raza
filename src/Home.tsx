@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { createMeeting, errorText } from './api.ts'
+import Page from './Page.tsx'
 
 export default function Home() {
   const [password, setPassword] = useState('')
@@ -20,12 +21,13 @@ export default function Home() {
   }
 
   return (
-    <main className="page">
+    <Page>
+      <p className="badge">Team meetings</p>
+      <h1 className="headline">
+        Meet, share and point at things <em>together</em>
+      </h1>
+      <p className="lead">Share your screen and see everyone’s cursor on it, each with a name.</p>
       <form className="card" onSubmit={submit}>
-        <h1>
-          Raza <span lang="ps" dir="rtl">راځه</span>
-        </h1>
-        <p className="muted">Meet, share your screen, and point at things together.</p>
         <label>
           Team password
           <input
@@ -40,6 +42,6 @@ export default function Home() {
         <button className="primary" disabled={busy}>{busy ? 'Creating…' : 'New meeting'}</button>
         <p className="muted small">Joining someone else’s meeting? Just open the link they sent you.</p>
       </form>
-    </main>
+    </Page>
   )
 }
