@@ -13,6 +13,15 @@ const GONE_AFTER = 3000
 const TRIES = 3
 const TRY_AGAIN_AFTER = 1500
 
+/**
+ * After that, look only while someone is pointing, and not more often than this. The shared window
+ * may have been covered by another one until now, and looking makes small colour codes flash.
+ */
+const LOOK_WHILE_POINTING_EVERY = 5000
+
+/** The extension's answer can get lost when Chrome stops its background script. */
+const NO_ANSWER_AFTER = 8000
+
 const WHOLE_PICTURE: Box = { x: 0, y: 0, width: 1, height: 1 }
 
 /** Chrome adds this to the track of a captured tab. */
@@ -38,6 +47,7 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
     let page: Box | undefined = mode === 'tab' ? WHOLE_PICTURE : undefined
     let measured = '' // the page and picture size that `page` was measured for
     let searching = false
+    let lookedAt = 0
     let failures = 0
     let retryTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -46,8 +56,9 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
       return [...size.device, width, height].join()
     }
     const mark = () => {
-      if (searching) return
+      if (searching && Date.now() - lookedAt < NO_ANSWER_AFTER) return
       searching = true
+      lookedAt = Date.now()
       clearTimeout(retryTimer)
       send({ type: 'mark' })
     }
@@ -91,7 +102,10 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
       })
     const onData = (payload: Uint8Array, from?: Participant, _kind?: unknown, topic?: string) => {
       const pointing = topic === POINTING_TOPIC ? readPointing(payload) : undefined
-      if (from && pointing) point(from, pointing)
+      if (!from || !pointing) return
+      point(from, pointing)
+      const lost = mode === 'window' && !page && pointing.type !== 'leave'
+      if (lost && Date.now() - lookedAt > LOOK_WHILE_POINTING_EVERY) mark()
     }
     const onLeave = (from: Participant) => point(from, { type: 'leave' })
 
