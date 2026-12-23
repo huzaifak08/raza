@@ -74,7 +74,7 @@ test(async () => {
   const moving = await (await screen.newContext({ viewport: null })).newPage()
   await moving.goto(`data:text/html;charset=utf-8,${encodeURIComponent(MOVING)}`)
 
-  for (const who of ['chrome', 'app', 'app t1', 'app none', 'chrome']) {
+  for (const who of ['chrome', 'chrome keep', 'app', 'app ssrc']) {
     const link = await createMeeting()
     const viewer = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage()
     await joinOnWebsite(viewer, link, 'Bina')
@@ -83,11 +83,36 @@ test(async () => {
     await joinOnWebsite(small, link, 'Small')
     let sharer, sharerPage
     try {
-      if (who === 'chrome') {
+      if (who.startsWith('chrome')) {
         const page = await (await screen.newContext({ viewport: null })).newPage()
-        page.on('console', (m) => console.log('\nDIAG sharer:', m.text().slice(0, 400)))
+        page.on('console', (m) => console.log('\nDIAG sharer:', m.text().slice(0, 1500)))
         page.on('pageerror', (e) => console.log('\nDIAG sharer error:', e.message))
         sharerPage = page
+        await page.addInitScript((keep) => {
+          const P = RTCPeerConnection.prototype
+          const add = P.addTransceiver
+          P.addTransceiver = function (t, o) {
+            if (t.kind === 'video') console.log('ADD', JSON.stringify([o, t.getSettings()]))
+            return add.call(this, t, o)
+          }
+          const set = P.setLocalDescription
+          P.setLocalDescription = async function (d) {
+            const at = performance.now()
+            try { return await set.call(this, d) } catch (e) {
+              const video = d.sdp.split('m=video').slice(1).map((v) => v.split('\r\n').filter((l) => /rid|simulcast|mid:|rtpmap|sendrecv|sendonly|inactive|recvonly/.test(l)).join(' '))
+              console.log('SLD', at | 0, e.message)
+              for (const v of video) console.log('SDP', v.slice(0, 380))
+              throw e
+            }
+          }
+          const S = RTCRtpSender.prototype, sp = S.setParameters
+          S.setParameters = async function (x) {
+            if (this.track?.kind !== 'video') return sp.call(this, x)
+            console.log('SETP', performance.now() | 0, JSON.stringify(x.encodings))
+            if (keep) return
+            try { return await sp.call(this, x) } catch (e) { console.log('SETP failed', e.message); throw e }
+          }
+        }, who.includes('keep'))
         await joinOnWebsite(page, link, 'Chrome')
         await page.getByRole('button', { name: 'Share screen' }).click()
         sharer = { stop: () => page.context().close() }

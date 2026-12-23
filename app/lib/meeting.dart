@@ -213,6 +213,8 @@ class Meeting extends ChangeNotifier {
     final parameters = sender.parameters;
     for (final encoding in parameters.encodings ?? const []) {
       encoding.scalabilityMode = 'L1T1';
+      // This is out of date by now, and a changed one makes WebRTC refuse everything.
+      if (!tryOut.contains('ssrc')) encoding.ssrc = null;
     }
     if (tryOut.contains('t1')) {
       for (final e in parameters.encodings ?? const []) {
