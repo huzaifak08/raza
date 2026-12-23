@@ -69,14 +69,12 @@ async function run(browser, inVideo) {
     ok(`the website shows the app's screen (${size.join('x')})`)
     assert.equal(shared.hiddenFromVideo, !inVideo)
 
-    // Pixels of Bina's colour near a place in the video, and where the first ones are.
-    const colour = await viewer.evaluate(
-      () => getComputedStyle(document.querySelector('.tile .name i')).backgroundColor,
-    )
-    const look = (at) =>
+    // Pixels near a place in the video that have the cursor's colour now but did not when `before`
+    // was taken, and where the first ones are.
+    const look = (at, colour, before) =>
       viewer.evaluate(
-        ([[x, y], colour]) => {
-          const want = colour.match(/\d+/g).map(Number)
+        ([[x, y], colour, before]) => {
+          const want = [16, 8, 0].map((shift) => (colour >> shift) & 255)
           const video = document.querySelector('.picture video')
           const canvas = document.createElement('canvas')
           const W = (canvas.width = video.videoWidth)
@@ -84,18 +82,21 @@ async function run(browser, inVideo) {
           const context = canvas.getContext('2d')
           context.drawImage(video, 0, 0)
           let [count, left, top] = [0, W, H]
+          const matching = []
           for (let py = Math.max(0, Math.round(y * H) - 10); py < Math.min(H, y * H + 45); py++) {
             for (let px = Math.max(0, Math.round(x * W) - 10); px < Math.min(W, x * W + 70); px++) {
               const d = context.getImageData(px, py, 1, 1).data
               if (want.some((c, i) => Math.abs(c - d[i]) > 45)) continue
+              matching.push(`${px},${py}`)
+              if (before?.includes(matching.at(-1))) continue
               count++
               left = Math.min(left, px)
               top = Math.min(top, py)
             }
           }
-          return { count, dx: left - x * W, dy: top - y * H }
+          return { count, dx: left - x * W, dy: top - y * H, matching }
         },
-        [at, colour],
+        [at, colour, before],
       )
     const point = async (x, y, steps = 5) => {
       const box = await viewer.locator('.picture').boundingBox()
@@ -103,6 +104,10 @@ async function run(browser, inVideo) {
     }
 
     for (const at of [[0.7, 0.3], [0.2, 0.8], [0.95, 0.5]]) {
+      const colour = await until('the cursor has a colour', () =>
+        events().findLast((e) => e.event === 'person' && e.name === 'Bina')?.colour,
+      )
+      const empty = await look(at, colour)
       const before = events().length
       await point(...at)
       await viewer.mouse.down()
@@ -118,13 +123,15 @@ async function run(browser, inVideo) {
       await sleep(1800)
       await point(...at) // keep it from fading
       await sleep(700)
-      const seen = await look(at)
+      const { matching, ...seen } = await look(at, colour, empty.matching)
       const drawn = await viewer.locator('.cursor').count()
-      console.log('in the video', JSON.stringify(seen), '| drawn by the website', drawn)
+      console.log('in the video', JSON.stringify(seen), '| same colour before', empty.count, '| in all', matching.length, '| colour', colour.toString(16), '| drawn by the website', drawn)
       if (inVideo) assert(seen.count > 40 && Math.abs(seen.dx) < 6 && Math.abs(seen.dy) < 6)
       else assert(seen.count < 15)
       if (inVideo) assert.equal(drawn, 0) // it is in the video already
     }
+    const picture = await viewer.screenshot({ type: 'jpeg', quality: 40 })
+    console.log(`picture: ${picture.toString('base64')}`)
     ok('cursor in the right place, clicks pass through, viewers see it once')
     await viewer.screenshot({ path: `viewer-${inVideo ? 'in' : 'hidden'}.png` })
 
@@ -153,6 +160,8 @@ async function run(browser, inVideo) {
   } catch (error) {
     console.log('app log:', JSON.stringify(events().slice(-15)))
     await viewer.screenshot({ path: 'viewer-failed.png' })
+    const small = await viewer.screenshot({ type: 'jpeg', quality: 40 })
+    console.log(`picture: ${small.toString('base64')}`)
     throw error
   } finally {
     process.kill()

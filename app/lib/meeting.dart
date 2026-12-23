@@ -119,6 +119,9 @@ class Meeting extends ChangeNotifier {
       );
       unawaited(_set({'colour': _colour!}));
     }
+    for (final p in others) {
+      log?.call({'event': 'person', 'name': p.name, 'colour': _colourOf(p)});
+    }
     notifyListeners();
   }
 
