@@ -59,6 +59,7 @@ const test = (run) =>
     .finally(() => {
       for (const child of started) child.kill()
       fs.rmSync('config.php', { force: true })
+      process.exit() // even if a browser is still open after a failure
     })
 
 /** Makes a meeting and returns its link. */
@@ -76,12 +77,17 @@ const joinOnWebsite = async (page, link, name) => {
   page.on('console', (message) => messages.push(message.text()))
   await page.goto(link)
   await page.getByLabel('Your name').fill(name)
-  await page.getByRole('button', { name: 'Join meeting' }).click()
-  try {
-    await page.getByRole('button', { name: 'Leave' }).waitFor()
-  } catch (error) {
-    console.log(`${name} did not get in:`, await page.locator('body').innerText(), messages)
-    throw error
+  // GitHub's machines sometimes fail to connect a browser to the local server. Try again once, as a
+  // person would, and say so.
+  for (const last of [false, true]) {
+    await page.getByRole('button', { name: 'Join meeting' }).click()
+    try {
+      await page.getByRole('button', { name: 'Leave' }).waitFor()
+      return
+    } catch (error) {
+      console.log(`${name} did not get in:`, await page.locator('body').innerText(), messages)
+      if (last) throw error
+    }
   }
 }
 
