@@ -36,8 +36,17 @@ import SharedScreen from './SharedScreen.tsx'
 import { useChat } from './useChat.ts'
 import { useFullScreen } from './useFullScreen.ts'
 import { useRoom } from './useRoom.ts'
-import { useOverlay } from './useOverlay.ts'
+import { useOverlay, type OverlayProblem } from './useOverlay.ts'
 import { useWakeLock } from './useWakeLock.ts'
+
+const PROBLEMS: Record<OverlayProblem, string> = {
+  screen:
+    'You are sharing your entire screen. To see them on the page, share a Chrome tab or Chrome window instead.',
+  'no-extension':
+    'To see them on the page, install the Raza cursors extension. If you have it, refresh this page and join again.',
+  blocked:
+    'The Raza cursors extension was not allowed to draw there. In chrome://extensions, open its details and set “Site access” to “On all sites”. Then refresh this page and join again. Chrome’s own pages and other apps never work.',
+}
 
 export default function Call(props: { meeting: string; room: Room; choices: Choices }) {
   const { meeting, room, choices } = props
@@ -90,7 +99,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
   }, [room, lostRace])
 
   const sharedTrack = me.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack
-  const onPage = useOverlay(room, mine && cursorsOn ? sharedTrack : undefined)
+  const { onPage, problem, skippedPage } = useOverlay(room, mine && cursorsOn ? sharedTrack : undefined)
 
   // The floating preview only makes sense while presenting, and not when the cursors are already on
   // the shared page itself.
@@ -217,10 +226,15 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
       {people.length === 1 && !presenter && (
         <p className="hint">You are the only one here. Add people by email, or copy the link and send it yourself.</p>
       )}
-      {mine && !pip && !onPage && cursorsOn && (
+      {mine && onPage && cursorsOn && skippedPage && (
+        <p className="hint">The cursors could not show on a page you opened. {PROBLEMS.blocked}</p>
+      )}
+      {mine && !onPage && cursorsOn && (!pip || problem) && (
         <p className="hint">
-          Your team’s cursors show here in Raza, not on the tab or app you are sharing.
-          {canFloat && ' Use the small-window button to keep them in view.'}
+          Your team’s cursors show here in Raza, not on what you are sharing.
+          {/* The extension only exists for Chrome and browsers built on it, and those can float. */}
+          {canFloat && problem && ` ${PROBLEMS[problem]}`}
+          {canFloat && !pip && ' Use the small-window button to keep them in view.'}
         </p>
       )}
       {peek}

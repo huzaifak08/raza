@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { RoomEvent, type Participant, type Room } from 'livekit-client'
 import { findPage, type Box, type PageSize } from './findPage.ts'
 import { colourOf } from './media.ts'
@@ -30,7 +30,13 @@ type SharedTrack = MediaStreamTrack & { getCaptureHandle?: () => { handle?: stri
 const send = (message: object) =>
   window.postMessage({ from: 'raza-page', ...message }, window.location.origin)
 
-/** Returns whether the extension is drawing the cursors on the page this person shares. */
+/** Why the cursors are not on the shared page itself. */
+export type OverlayProblem = 'screen' | 'no-extension' | 'blocked'
+
+/** Finding the shared window can take a few tries. Do not complain before that. */
+const COMPLAIN_AFTER = 6000
+
+/** Tells whether the extension draws the cursors on the page this person shares, and if not, why. */
 export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
   /** The part of the picture where the extension draws. */
   const [box, setBox] = useState<Box>()
@@ -143,7 +149,41 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
     return () => void me.setAttributes({ overlay: 'off' }).catch(() => {})
   }, [room, overlay])
 
-  return !!box
+  // The extension cannot say that it was refused, only never succeed.
+  const [failed, setFailed] = useState<MediaStreamTrack>()
+  const worked = useRef<MediaStreamTrack>(undefined)
+  // In a shared window, it can work on the Raza tab and nowhere else. The presenter reads this on
+  // the Raza tab, so it has to stay after coming back.
+  const [skipped, setSkipped] = useState<MediaStreamTrack>()
+  useEffect(() => {
+    if (box) worked.current = shared
+    if (!shared || box) return
+    // It worked and then stopped, so there is nothing left to wait for.
+    const stopped = worked.current === shared
+    const timer = setTimeout(
+      () => {
+        setFailed(shared)
+        if (stopped) setSkipped(shared)
+      },
+      stopped ? 0 : COMPLAIN_AFTER,
+    )
+    return () => {
+      clearTimeout(timer)
+      setFailed(undefined)
+    }
+  }, [shared, box])
+
+  return {
+    onPage: !!box,
+    problem: box || !shared ? undefined : problemOf(shared, failed === shared),
+    skippedPage: !!shared && skipped === shared,
+  }
+}
+
+function problemOf(shared: MediaStreamTrack, failed: boolean): OverlayProblem | undefined {
+  if (shared.getSettings().displaySurface === 'monitor') return 'screen'
+  if (!('razaExtension' in document.documentElement.dataset)) return 'no-extension'
+  return failed ? 'blocked' : undefined
 }
 
 /** Converts a position in the picture to a position in the page that is visible in it. */
