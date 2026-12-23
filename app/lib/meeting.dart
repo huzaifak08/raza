@@ -192,8 +192,9 @@ class Meeting extends ChangeNotifier {
       await Future<void>.delayed(const Duration(seconds: 1));
       final o = <String, Object?>{'event': 'stats'};
       for (final r in await track.sender?.getStats() ?? const []) {
-        if (r.type == 'candidate-pair' && r.values['availableOutgoingBitrate'] != null)
+        if (r.type == 'candidate-pair' && r.values['availableOutgoingBitrate'] != null) {
           o['avail'] = r.values['availableOutgoingBitrate'];
+        }
         if (r.type == 'remote-inbound-rtp') o['lost${r.values['ssrc']}'] = r.values['packetsLost'];
         if (r.type == 'outbound-rtp') {
           o[r.values['rid'] ?? 'x'] = [
