@@ -6,7 +6,12 @@ import {
   type LocalAudioTrack,
   type LocalVideoTrack,
 } from 'livekit-client'
-import { mdiMicrophone, mdiMicrophoneOff, mdiVideo, mdiVideoOff } from '@mdi/js'
+import {
+  mdiMicrophoneOff,
+  mdiMicrophoneOutline,
+  mdiVideoOffOutline,
+  mdiVideoOutline,
+} from '@mdi/js'
 import { errorText } from './api.ts'
 import { Icon, IconButton } from './IconButton.tsx'
 import { deviceErrorText } from './media.ts'
@@ -116,7 +121,7 @@ export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Prom
           )}
           <div className="preview-controls">
             <IconButton
-              icon={mic ? mdiMicrophone : mdiMicrophoneOff}
+              icon={mic ? mdiMicrophoneOutline : mdiMicrophoneOff}
               label={mic ? 'Mute' : 'Unmute'}
               className={mic ? '' : 'off'}
               onClick={() => {
@@ -125,7 +130,7 @@ export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Prom
               }}
             />
             <IconButton
-              icon={camera ? mdiVideo : mdiVideoOff}
+              icon={camera ? mdiVideoOutline : mdiVideoOffOutline}
               label={camera ? 'Turn camera off' : 'Turn camera on'}
               className={camera ? '' : 'off'}
               onClick={() => {
@@ -138,7 +143,7 @@ export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Prom
         <div className="join">
           <h1>Ready to join?</h1>
           <div className="devices">
-            <Icon path={mdiMicrophone} />
+            <Icon path={mdiMicrophoneOutline} />
             <DeviceSelect
               label="Microphone to use"
               devices={list('audioinput')}
@@ -148,7 +153,7 @@ export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Prom
                 change({ micId: id })
               }}
             />
-            <Icon path={mdiVideo} />
+            <Icon path={mdiVideoOutline} />
             <DeviceSelect
               label="Camera to use"
               devices={list('videoinput')}

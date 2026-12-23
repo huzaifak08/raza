@@ -4,14 +4,14 @@ import {
   mdiCheck,
   mdiCursorDefault,
   mdiLinkVariant,
-  mdiMicrophone,
+  mdiMicrophoneOutline,
   mdiMicrophoneOff,
   mdiMonitorOff,
   mdiMonitorShare,
   mdiPhoneHangup,
   mdiPictureInPictureBottomRight,
-  mdiVideo,
-  mdiVideoOff,
+  mdiVideoOffOutline,
+  mdiVideoOutline,
   mdiVolumeHigh,
 } from '@mdi/js'
 import {
@@ -23,6 +23,7 @@ import {
   type Participant,
   type Room,
 } from 'livekit-client'
+import DeviceButton from './DeviceButton.tsx'
 import { Icon, IconButton } from './IconButton.tsx'
 import { COLOURS, colourOf, deviceErrorText } from './media.ts'
 import { AudioView, VideoView } from './MediaViews.tsx'
@@ -180,17 +181,23 @@ export default function Call({ room, choices }: { room: Room; choices: Choices }
       )}
       {notice && <div className="notice" role="alert">{notice}</div>}
       <div className="controls">
-        <IconButton
-          icon={me.isMicrophoneEnabled ? mdiMicrophone : mdiMicrophoneOff}
+        <DeviceButton
+          room={room}
+          device="microphone"
+          on={me.isMicrophoneEnabled}
+          icon={me.isMicrophoneEnabled ? mdiMicrophoneOutline : mdiMicrophoneOff}
           label={me.isMicrophoneEnabled ? 'Mute' : 'Unmute'}
-          className={me.isMicrophoneEnabled ? '' : 'off'}
-          onClick={() => toggle('microphone')}
+          onToggle={() => toggle('microphone')}
+          onError={setNotice}
         />
-        <IconButton
-          icon={me.isCameraEnabled ? mdiVideo : mdiVideoOff}
+        <DeviceButton
+          room={room}
+          device="camera"
+          on={me.isCameraEnabled}
+          icon={me.isCameraEnabled ? mdiVideoOutline : mdiVideoOffOutline}
           label={me.isCameraEnabled ? 'Turn camera off' : 'Turn camera on'}
-          className={me.isCameraEnabled ? '' : 'off'}
-          onClick={() => toggle('camera')}
+          onToggle={() => toggle('camera')}
+          onError={setNotice}
         />
         {mine ? (
           <>
