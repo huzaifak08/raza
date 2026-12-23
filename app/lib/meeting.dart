@@ -197,6 +197,7 @@ class Meeting extends ChangeNotifier {
           });
         }
       }
+      // ignore: invalid_use_of_internal_member
       final now = (await _room.engine.publisher?.pc.getSenders())
           ?.where((s) => s.track?.kind == 'video')
           .map((s) => s.parameters.toMap()['encodings'])
