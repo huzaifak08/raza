@@ -76,14 +76,10 @@ jobs:
         include:
           - name: call
             run: node app/e2e/windows.cjs app-build/raza.exe livekit/livekit-server.exe
-          - name: speed-1
+          - name: speed
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe vp8 vp8,4m single single,4m single,4m,30 single,4m,slow single,6m,30
-          - name: speed-2
-            run: |
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe h264,single,4m h264,single,4m,30 h264,single,4m,slow vp9,4m vp9,4m,30 vp9,4m,slow
+              node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

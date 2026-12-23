@@ -14,14 +14,7 @@ void main(List<String> arguments) {
 
 /// Only used by the automatic test (app/e2e).
 class Options {
-  const Options({
-    this.link,
-    this.name,
-    this.share = false,
-    this.inVideo = false,
-    this.logFile,
-    this.tryOut,
-  });
+  const Options({this.link, this.name, this.share = false, this.inVideo = false, this.logFile});
 
   factory Options.parse(List<String> arguments) {
     String? value(String key) => arguments
@@ -32,7 +25,6 @@ class Options {
       link: value('link'),
       name: value('name'),
       logFile: value('log'),
-      tryOut: value('try'),
       share: arguments.contains('--share'),
       inVideo: arguments.contains('--cursors-in-video'),
     );
@@ -43,7 +35,6 @@ class Options {
   final bool share;
   final bool inVideo;
   final String? logFile;
-  final String? tryOut;
 
   void Function(Map<String, Object?>)? get log {
     final path = logFile;
@@ -123,11 +114,7 @@ class _HomeState extends State<Home> {
       _joining = true;
       _message = null;
     });
-    final meeting = Meeting(
-      cursorsInVideo: widget.options.inVideo,
-      log: widget.options.log,
-      tryOut: widget.options.tryOut?.split(',') ?? const [],
-    );
+    final meeting = Meeting(cursorsInVideo: widget.options.inVideo, log: widget.options.log);
     try {
       await meeting.join(link, name);
       meeting.addListener(_onChange);

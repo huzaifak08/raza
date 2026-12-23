@@ -152,7 +152,7 @@ async function run(browser, inVideo) {
       execFileSync('powershell', ['-NoProfile', '-c', `
         Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);'
         [W.U]::SetCursorPos(${at}); Start-Sleep -Milliseconds 200
-        [W.U]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [W.U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)`])
+        [W.U]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)`])
       await until('the app stops sharing', () => events().find((e) => e.event === 'stopped'))
       await viewer.locator('.picture video').waitFor({ state: 'detached' })
       ok('a real click goes through the cursor and stops sharing, also for viewers')

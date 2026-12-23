@@ -1,11 +1,13 @@
-// How smooth and how late the shared screen is for viewers: a moving page that contains the time is
-// shared by the app and by Chrome, and read back from the video on the website.
-// Usage: node app/e2e/speed.cjs <raza.exe> <livekit-server.exe> [settings to try]...
+// How smooth and how late the shared screen is for viewers: a scrolling page that contains the time is
+// shared by the app, and read back from the video on the website. Chrome is measured to compare, and
+// the app once more on a single processor core.
+// Usage: node app/e2e/speed.cjs <raza.exe> <livekit-server.exe>
+const assert = require('node:assert')
 const { execFileSync } = require('node:child_process')
 const { chromium } = require('playwright')
 const { sleep, startServers, test, createMeeting, joinOnWebsite, startApp } = require('./setup.cjs')
 
-const [, , app, livekit, ...tries] = process.argv
+const [, , app, livekit] = process.argv
 const BITS = 20
 const media = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
 
@@ -62,18 +64,6 @@ const watch = (viewer, ms, height) =>
     [ms, BITS, height],
   )
 
-const short = (events) => {
-  const last = (type) => events.filter((e) => e.type === type)
-  const pick = (e, keys) => Object.fromEntries(keys.filter((k) => e?.[k] != null).map((k) => [k, e[k]]))
-  return JSON.stringify({
-    source: pick(last('media-source').at(-1), ['width', 'height', 'framesPerSecond']),
-    sent: last('outbound-rtp').slice(-2).map((e) =>
-      pick(e, ['rid', 'frameWidth', 'frameHeight', 'framesPerSecond', 'framesEncoded', 'totalEncodeTime', 'targetBitrate', 'bytesSent', 'encoderImplementation', 'qualityLimitationReason', 'qualityLimitationDurations', 'active', 'hugeFramesSent']),
-    ),
-    connection: pick(last('candidate-pair').findLast((e) => e.nominated) ?? {}, ['availableOutgoingBitrate', 'currentRoundTripTime']),
-  })
-}
-
 test(async () => {
   await startServers(livekit)
   const browser = await chromium.launch({ args: media })
@@ -84,23 +74,23 @@ test(async () => {
   const moving = await (await screen.newContext({ viewport: null })).newPage()
   await moving.goto(`data:text/html;charset=utf-8,${encodeURIComponent(MOVING)}`)
 
-  for (const settings of ['chrome', ...tries]) {
+  for (const who of ['chrome', 'app', 'app on one core']) {
     const link = await createMeeting()
     const viewer = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage()
     await joinOnWebsite(viewer, link, 'Bina')
     let sharer
     try {
-      if (settings === 'chrome') {
+      if (who === 'chrome') {
         const page = await (await screen.newContext({ viewport: null })).newPage()
         await joinOnWebsite(page, link, 'Chrome')
         await page.getByRole('button', { name: 'Share screen' }).click()
-        sharer = { stop: () => page.context().close(), events: () => [] }
+        sharer = { stop: () => page.context().close() }
       } else {
-        const started = await startApp(app, link, [`--try=${settings}`])
-        if (settings.includes('slow')) {
+        const started = await startApp(app, link)
+        if (who.includes('one core')) {
           execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${started.child.pid}).ProcessorAffinity = 1`])
         }
-        sharer = { stop: () => started.child.kill(), events: started.events }
+        sharer = { stop: () => started.child.kill() }
       }
       await viewer.waitForFunction(() => document.querySelector('.picture video')?.videoWidth > 0)
       // In front of the app and of the sharing Chrome window.
@@ -121,14 +111,14 @@ test(async () => {
         .then(() => Date.now() - from, () => 'never')
       await moving.evaluate(() => (window.still = false))
       Object.assign(result, { screen: height, fullSizeAfter: full })
-      console.log(`\nspeed ${settings.padEnd(18)} ${JSON.stringify(result)}`)
-      console.log(`      ${short(sharer.events())}`)
+      console.log(`\nspeed ${who.padEnd(16)} ${JSON.stringify(result)}`)
+      if (who !== 'chrome') assert(result.fps >= 10 && result.late95 < 600, `${who}: too slow`)
       {
         const picture = await viewer.screenshot({ type: 'jpeg', quality: 25, clip: { x: 0, y: 0, width: 1000, height: 640 } })
         console.log(`picture: ${picture.toString('base64')}`)
       }
     } catch (error) {
-      console.log(`speed ${settings} failed`, error.message.slice(0, 400))
+      console.log(`speed ${who} failed`, error.message.slice(0, 400))
       process.exitCode = 1
     } finally {
       await sharer?.stop()
