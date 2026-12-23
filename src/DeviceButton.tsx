@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { mdiCheck, mdiChevronUp } from '@mdi/js'
-import { Room } from 'livekit-client'
+import { Room, Track } from 'livekit-client'
 import { Icon, IconButton } from './IconButton.tsx'
 import { deviceErrorText } from './media.ts'
 
@@ -55,7 +55,9 @@ export default function DeviceButton(props: {
     }
   }
 
-  const active = room.getActiveDevice(kind) ?? 'default'
+  const source = device === 'camera' ? Track.Source.Camera : Track.Source.Microphone
+  const inUse = room.localParticipant.getTrackPublication(source)?.track?.mediaStreamTrack
+  const active = inUse?.getSettings().deviceId ?? room.getActiveDevice(kind) ?? 'default'
   const known = devices?.some((d) => d.deviceId === active)
   return (
     <div className={on ? 'device' : 'device is-off'} ref={group}>

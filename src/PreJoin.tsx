@@ -14,7 +14,7 @@ import {
 } from '@mdi/js'
 import { errorText } from './api.ts'
 import { Icon, IconButton } from './IconButton.tsx'
-import { deviceErrorText } from './media.ts'
+import { deviceErrorText, mirrorClass } from './media.ts'
 import Page from './Page.tsx'
 
 export type Choices = {
@@ -115,7 +115,13 @@ export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Prom
       <form className="card wide" onSubmit={submit}>
         <div className="preview">
           {camera && !cameraError ? (
-            <video ref={video} className="mirror" autoPlay playsInline muted />
+            <video
+              ref={video}
+              className={cameraTrack && mirrorClass(cameraTrack)}
+              autoPlay
+              playsInline
+              muted
+            />
           ) : (
             <span>{cameraError || 'Camera is off'}</span>
           )}

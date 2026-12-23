@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { RoomEvent, Track, type Participant, type Room } from 'livekit-client'
 import { colourOf } from './media.ts'
 import { VideoView } from './MediaViews.tsx'
@@ -154,7 +154,12 @@ function PointerArea(props: {
   }
   useEffect(() => stop, [])
 
-  function position(event: PointerEvent) {
+  function leave() {
+    stop()
+    sendPointing(room, { type: 'leave' })
+  }
+
+  function position(event: MouseEvent) {
     const box = event.currentTarget.getBoundingClientRect()
     const fraction = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 1e4) / 1e4
     return {
@@ -176,19 +181,21 @@ function PointerArea(props: {
     <div
       className="pointer-area"
       onPointerMove={(event) => {
+        if (!event.isPrimary) return
         pending.current = position(event)
         if (!timer.current) flush()
       }}
-      onPointerDown={(event) => {
-        if (event.button !== 0) return
+      // A click, not a press, so that starting to zoom with two fingers does not ping.
+      onClick={(event) => {
         const { x, y } = position(event)
         sendPointing(room, { type: 'ping', x, y })
         onPing(room.localParticipant.identity, x, y)
       }}
-      onPointerLeave={() => {
-        stop()
-        sendPointing(room, { type: 'leave' })
+      onPointerLeave={(event) => {
+        // After lifting a finger, the cursor stays for a moment and then fades by itself.
+        if (event.pointerType !== 'touch') leave()
       }}
+      onPointerCancel={leave} // two fingers: the browser is zooming now
     />
   )
 }

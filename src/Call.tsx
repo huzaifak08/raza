@@ -27,16 +27,18 @@ import {
 import DeviceButton from './DeviceButton.tsx'
 import { Icon, IconButton } from './IconButton.tsx'
 import InviteDialog from './InviteDialog.tsx'
-import { COLOURS, colourOf, deviceErrorText } from './media.ts'
+import { COLOURS, colourOf, deviceErrorText, mirrorClass } from './media.ts'
 import { AudioView, VideoView } from './MediaViews.tsx'
 import type { Choices } from './PreJoin.tsx'
 import SharedScreen from './SharedScreen.tsx'
 import { useRoom } from './useRoom.ts'
 import { useOverlay } from './useOverlay.ts'
+import { useWakeLock } from './useWakeLock.ts'
 
 export default function Call(props: { meeting: string; room: Room; choices: Choices }) {
   const { meeting, room, choices } = props
   useRoom(room)
+  useWakeLock()
   const me = room.localParticipant
   const [notice, setNotice] = useState('')
   const [inviting, setInviting] = useState(false)
@@ -322,7 +324,7 @@ function Tile(props: { participant: Participant; me: boolean; sharing: boolean }
   return (
     <div className={participant.isSpeaking ? 'tile speaking' : 'tile'}>
       {track ? (
-        <VideoView track={track} className={me ? 'mirror' : ''} />
+        <VideoView track={track} className={me ? mirrorClass(track) : ''} />
       ) : (
         <span className="avatar" style={{ background: colour }}>
           {[...(participant.name ?? '?')][0]?.toUpperCase()}

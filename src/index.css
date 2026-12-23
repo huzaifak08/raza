@@ -18,11 +18,15 @@
   --button-dim: #27252e;
   --off: #f9dedc;
   --off-dark: #601410;
+  /* Keeps clear of notches and the phone's home bar. */
+  --safe: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--bg);
   color: var(--text);
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
+/* Pulling down on a phone must not reload the page during a call. */
+html:has(.call) { overscroll-behavior: none; }
 h1 { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.015em; }
 p { margin: 0; }
 a { color: var(--accent-light); }
@@ -39,12 +43,14 @@ button {
   border-radius: 2.25rem;
   background: var(--glass-strong);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
   transition: background 0.3s, transform 0.3s;
 }
-button:hover:not(:disabled) { background: #ffffff30; }
+@media (hover: hover) { button:hover:not(:disabled) { background: #ffffff30; } }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-button.primary:hover:not(:disabled) { background: var(--accent-light); transform: translateY(-1px); }
+@media (hover: hover) { button.primary:hover:not(:disabled) { background: var(--accent-light); transform: translateY(-1px); } }
 .icon { display: block; width: 1.5rem; height: 1.5rem; }
 /* Call buttons, shaped like Google Meet's. */
 button.round {
@@ -57,13 +63,13 @@ button.round {
   background: var(--button);
   color: var(--text);
 }
-button.round:hover:not(:disabled) { background: var(--button-hover); }
+@media (hover: hover) { button.round:hover:not(:disabled) { background: var(--button-hover); } }
 button.round.off { border-radius: 1rem; background: var(--off); color: var(--off-dark); }
-button.round.off:hover:not(:disabled) { background: #fff; }
+@media (hover: hover) { button.round.off:hover:not(:disabled) { background: #fff; } }
 button.round.active { background: var(--accent); }
-button.round.active:hover:not(:disabled) { background: #e57f46; }
+@media (hover: hover) { button.round.active:hover:not(:disabled) { background: #e57f46; } }
 button.round.leave { width: 4.5rem; background: #dc362e; }
-button.round.leave:hover:not(:disabled) { background: #e8554e; }
+@media (hover: hover) { button.round.leave:hover:not(:disabled) { background: #e8554e; } }
 .device { position: relative; display: flex; border-radius: 1.5rem; background: var(--button-dim); }
 .device.is-off { border-radius: 1rem; background: var(--off-dark); }
 .device .round { width: 3rem; }
@@ -96,13 +102,14 @@ button.round.leave:hover:not(:disabled) { background: #e8554e; }
   font-size: 0.9rem;
   text-align: left;
 }
-.device-list button:hover { background: var(--glass); }
+@media (hover: hover) { .device-list button:hover { background: var(--glass); } }
 .device-list .icon { flex: none; width: 1.25rem; height: 1.25rem; color: var(--accent-light); }
 :focus-visible { outline: 2px solid var(--accent-light); outline-offset: 2px; }
 
 /* Home and join pages */
 .page {
   min-height: 100dvh;
+  padding: var(--safe);
   display: flex;
   flex-direction: column;
   background:
@@ -185,11 +192,11 @@ button.round.leave:hover:not(:disabled) { background: #e8554e; }
   border-radius: 0.7rem;
   background: #ffffff0b;
   color: var(--text);
-  font-size: 0.95rem;
+  font-size: 1rem; /* iPhones zoom the page in when it is smaller */
   font-weight: 400;
   transition: border-color 0.3s;
 }
-.card input:hover, select:hover { border-color: #ffffff59; }
+@media (hover: hover) { .card input:hover, select:hover { border-color: #ffffff59; } }
 .card input:focus, select:focus { border-color: var(--accent-light); outline: none; }
 select option { background: var(--panel); }
 .devices { display: grid; grid-template-columns: auto 1fr; gap: 0.75rem; align-items: center; }
@@ -208,7 +215,7 @@ select option { background: var(--panel); }
 .preview span { padding: 1rem 1rem 4rem; }
 .preview-controls { position: absolute; bottom: 0.75rem; display: flex; gap: 0.75rem; }
 .preview-controls button:not(.off) { background: #0d0c13b3; }
-.preview-controls button:not(.off):hover { background: #0d0c13e6; }
+@media (hover: hover) { .preview-controls button:not(.off):hover { background: #0d0c13e6; } }
 .meter { height: 0.4rem; border-radius: 1rem; overflow: hidden; background: var(--glass); }
 .meter::before {
   content: '';
@@ -237,6 +244,8 @@ dialog p { overflow-wrap: anywhere; }
 /* Call */
 .call {
   height: 100dvh;
+  padding: var(--safe);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: radial-gradient(60rem 16rem at 50% 100%, #f25d0d1f, transparent);
@@ -244,7 +253,14 @@ dialog p { overflow-wrap: anywhere; }
 .content { flex: 1; min-height: 0; display: flex; gap: 0.75rem; padding: 0.75rem; }
 .tiles { flex: 1; min-width: 0; display: grid; gap: 0.75rem; grid-auto-rows: minmax(0, 1fr); }
 .content:not(.presenting) .tiles:not([data-count='1']) { grid-template-columns: 1fr 1fr; }
-.presenting .tiles { flex: 0 0 13rem; grid-auto-rows: max-content; }
+.presenting .tiles {
+  flex: 0 0 13rem;
+  grid-auto-rows: max-content;
+  /* Scrolls when the window is too short. The padding leaves room for the speaking outline. */
+  overflow: auto;
+  margin: -3px;
+  padding: 3px;
+}
 .presenting .tile { aspect-ratio: 16 / 9; }
 .tile {
   position: relative;
@@ -335,7 +351,16 @@ dialog p { overflow-wrap: anywhere; }
   background: #000;
 }
 .picture { position: relative; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); }
-.pointer-area { position: absolute; inset: 0; touch-action: none; }
+/* One finger points, two fingers zoom. */
+.pointer-area {
+  position: absolute;
+  inset: 0;
+  touch-action: pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
 .cursors { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .cursor {
   position: absolute;
@@ -378,4 +403,50 @@ dialog p { overflow-wrap: anywhere; }
   .content.presenting { flex-direction: column; }
   .presenting .tiles { flex: 0 0 auto; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .content:not(.presenting) .tiles:not([data-count='1']) { grid-template-columns: 1fr; }
+  .content { gap: 0.5rem; padding: 0.5rem; }
+  .tiles { gap: 0.5rem; }
+  .presenting .avatar { width: 2.5rem; height: 2.5rem; font-size: 1.1rem; }
+  .presenting .name { left: 0.25rem; bottom: 0.25rem; max-width: calc(100% - 0.5rem); font-size: 0.75rem; }
+  .hint { font-size: 0.9rem; }
+  /* Near the top, so the keyboard does not cover it. */
+  dialog.card { margin-top: calc(1rem + env(safe-area-inset-top)); }
+  /* The buttons share the width, so they fit in one row. */
+  .controls { width: 100%; max-width: min(27rem, 100% - 1rem); margin-bottom: 0.5rem; gap: 0.4rem; padding: 0.4rem; }
+  .controls > button.round { flex: 1 1 2.6rem; width: auto; max-width: 4.5rem; }
+  .controls > .device { flex: 1.5 1 4.1rem; max-width: 6rem; }
+  .device .round { flex: 1.6; width: auto; }
+  .device .arrow { flex: 1; width: auto; }
+}
+/* A phone held sideways: buttons in a column on the right, so the picture gets the full height. */
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .call { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; }
+  .banner { grid-area: 1 / 1; }
+  .content { grid-area: 2 / 1; gap: 0.5rem; padding: 0.5rem; }
+  .hint { grid-area: 3 / 1; }
+  .controls {
+    grid-area: 1 / 2 / 4 / 3;
+    flex-flow: column;
+    align-self: center;
+    width: 5.5rem;
+    max-width: none;
+    margin: 0 0.5rem 0 0;
+    gap: 0.4rem;
+    padding: 0.4rem;
+  }
+  .controls > button.round, .controls > .device { flex: none; width: 100%; max-width: none; }
+  .controls button { height: 2.75rem; }
+  .device { position: static; }
+  .device .round { flex: 1.6; width: auto; }
+  .device .arrow { flex: 1; width: auto; }
+  .device-list {
+    inset: 0 calc(100% + 0.5rem) auto auto;
+    max-height: 100%;
+    overflow: auto;
+    transform: none;
+  }
+  .content.presenting { flex-direction: row; }
+  .presenting .tiles { flex: 0 0 7rem; grid-auto-flow: row; grid-auto-columns: auto; }
+  .content:not(.presenting) .tiles:not([data-count='1']) { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); }
+  .presenting .avatar { width: 2.25rem; height: 2.25rem; font-size: 1rem; }
+  .presenting .name { left: 0.25rem; bottom: 0.25rem; max-width: calc(100% - 0.5rem); font-size: 0.75rem; }
 }

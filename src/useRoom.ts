@@ -16,6 +16,7 @@ const EVENTS = [
   RoomEvent.ActiveSpeakersChanged,
   RoomEvent.ConnectionStateChanged,
   RoomEvent.AudioPlaybackStatusChanged,
+  RoomEvent.ActiveDeviceChanged,
 ] as const
 
 /** Re-renders the component whenever something visible in the room changes. */
