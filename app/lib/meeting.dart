@@ -35,11 +35,11 @@ class Meeting extends ChangeNotifier {
   final bool cursorsInVideo;
   final void Function(Map<String, Object?> event)? log;
 
-  final Room _room = Room(
-    roomOptions: const RoomOptions(
+  late final Room _room = Room(
+    roomOptions: RoomOptions(
       adaptiveStream: true, // nobody's video is shown here yet, so none is downloaded
-      dynacast: true,
-      defaultScreenShareCaptureOptions: ScreenShareCaptureOptions(maxFrameRate: 15),
+      dynacast: !tryOut.contains('always'),
+      defaultScreenShareCaptureOptions: const ScreenShareCaptureOptions(maxFrameRate: 15),
     ),
   );
   final Cursors _cursors = Cursors();

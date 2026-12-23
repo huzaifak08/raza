@@ -9,9 +9,14 @@ import { type LocalTrack, LocalVideoTrack, type TrackPublishOptions, VideoPreset
 const MAIN = { maxBitrate: 4_000_000, maxFramerate: 15 }
 const SMALL = { maxBitrate: 700_000, maxFramerate: 12 }
 
-export function screenPublishOptions(track: LocalTrack): TrackPublishOptions | undefined {
+export async function screenPublishOptions(
+  track: LocalTrack,
+): Promise<TrackPublishOptions | undefined> {
   if (!(track instanceof LocalVideoTrack)) return
-  const { width = 1920, height = 1080 } = track.mediaStreamTrack.getSettings()
+  // Right after the picker, browsers still report the size that was asked for.
+  const { width, height } = await track
+    .waitForDimensions()
+    .catch(() => ({ width: 1920, height: 1080 }))
   const small = new VideoPreset(
     Math.round(width / 2),
     Math.round(height / 2),

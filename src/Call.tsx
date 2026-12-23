@@ -148,7 +148,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
       if (taken) throw new Error('taken')
       await me.setAttributes({ cursors: 'on' })
       for (const track of tracks) {
-        await me.publishTrack(track, screenPublishOptions(track))
+        await me.publishTrack(track, await screenPublishOptions(track))
         await encodeSimply(track)
       }
     } catch (e) {

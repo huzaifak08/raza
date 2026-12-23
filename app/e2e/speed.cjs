@@ -115,6 +115,7 @@ test(async () => {
           }
         }, who.includes('keep'))
         await joinOnWebsite(page, link, 'Chrome')
+        if (who.includes('later')) await sleep(4000)
         await page.getByRole('button', { name: 'Share screen' }).click()
         sharer = { stop: () => page.context().close() }
       } else {
