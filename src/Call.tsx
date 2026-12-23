@@ -34,6 +34,7 @@ import { AudioView, VideoView } from './MediaViews.tsx'
 import type { Choices } from './PreJoin.tsx'
 import SharedScreen from './SharedScreen.tsx'
 import { useChat } from './useChat.ts'
+import { useFullScreen } from './useFullScreen.ts'
 import { useRoom } from './useRoom.ts'
 import { useOverlay } from './useOverlay.ts'
 import { useWakeLock } from './useWakeLock.ts'
@@ -80,6 +81,8 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
     .sort((a, b) => (a.identity < b.identity ? -1 : 1))[0]
   const mine = presenter === me
   const cursorsOn = presenter?.attributes.cursors !== 'off'
+  const call = useRef<HTMLDivElement>(null)
+  const fullScreen = useFullScreen(call, !!presenter && !mine)
   const lostRace = !mine && !!me.getTrackPublication(Track.Source.ScreenShare)
 
   useEffect(() => {
@@ -163,8 +166,32 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
     }
   }
 
+  const chatButton = (
+    <IconButton
+      icon={mdiMessageTextOutline}
+      label={chat.unread ? `Chat, ${chat.unread} new` : 'Chat'}
+      title="Chat"
+      aria-expanded={chat.open}
+      data-unread={chat.unread || undefined}
+      className={chat.open ? 'active' : ''}
+      onClick={() => chat.setOpen(!chat.open)}
+    />
+  )
   const screen = presenter && (
-    <SharedScreen room={room} presenter={presenter} cursorsOn={cursorsOn} />
+    <SharedScreen
+      room={room}
+      presenter={presenter}
+      cursorsOn={cursorsOn}
+      fullScreen={mine ? undefined : fullScreen}
+    >
+      <IconButton
+        icon={me.isMicrophoneEnabled ? mdiMicrophoneOutline : mdiMicrophoneOff}
+        label={me.isMicrophoneEnabled ? 'Mute' : 'Unmute'}
+        className={me.isMicrophoneEnabled ? '' : 'off'}
+        onClick={() => toggle('microphone')}
+      />
+      {chatButton}
+    </SharedScreen>
   )
 
   const peek = chat.peek && (
@@ -174,7 +201,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
   )
 
   return (
-    <div className="call">
+    <div className={fullScreen.on ? 'call full' : 'call'} ref={call}>
       {room.state !== ConnectionState.Connected && (
         <div className="banner" role="status">Connection lost. Reconnecting…</div>
       )}
@@ -273,15 +300,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
           className="copy-link"
           onClick={copyLink}
         />
-        <IconButton
-          icon={mdiMessageTextOutline}
-          label={chat.unread ? `Chat, ${chat.unread} new` : 'Chat'}
-          title="Chat"
-          aria-expanded={chat.open}
-          data-unread={chat.unread || undefined}
-          className={chat.open ? 'active' : ''}
-          onClick={() => chat.setOpen(!chat.open)}
-        />
+        {chatButton}
         <IconButton
           icon={mdiPhoneHangup}
           label="Leave"

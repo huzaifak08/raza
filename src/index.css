@@ -386,8 +386,8 @@ dialog p { overflow-wrap: anywhere; }
   field-sizing: content;
 }
 .chat textarea:focus { border-color: var(--accent-light); outline: none; }
-.controls [data-unread] { position: relative; }
-.controls [data-unread]::after {
+:is(.controls, .stage-buttons) [data-unread] { position: relative; }
+:is(.controls, .stage-buttons) [data-unread]::after {
   content: attr(data-unread);
   position: absolute;
   top: -0.25rem;
@@ -433,6 +433,32 @@ dialog p { overflow-wrap: anywhere; }
   background: #000;
 }
 .picture { position: relative; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); }
+/* A quarter turn, for phones that cannot turn their display for us. */
+.stage.turned {
+  position: fixed;
+  top: 0;
+  left: 100%;
+  width: 100dvh;
+  height: 100dvw;
+  transform: rotate(90deg);
+  transform-origin: top left;
+}
+.stage-buttons {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 1;
+  display: flex;
+  gap: 0.5rem;
+}
+.stage-buttons button.round { width: 2.75rem; height: 2.75rem; }
+.stage-buttons button.round:not(.off, .active) { background: #0d0c13b3; }
+@media (hover: hover) { .stage-buttons button.round:not(.off, .active):hover { background: #0d0c13; } }
+.full .stage-buttons {
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
 /* One finger points, two fingers zoom. */
 .pointer-area {
   position: absolute;
@@ -549,3 +575,8 @@ dialog p { overflow-wrap: anywhere; }
   .presenting .avatar { width: 2.25rem; height: 2.25rem; font-size: 1rem; }
   .presenting .name { left: 0.25rem; bottom: 0.25rem; max-width: calc(100% - 0.5rem); font-size: 0.75rem; }
 }
+/* Full screen: only the shared screen, with the chat beside it when it is open. */
+.call.full { padding: 0; background: #000; }
+.call.full :is(.tiles, .controls, .hint) { display: none; }
+.call.full .content { grid-column: 1 / -1; gap: 0; padding: 0; }
+.call.full .stage { border-radius: 0; }

@@ -21,6 +21,7 @@ See README.md for commands and layout.
 - Click to ping, cursors fade when idle, presenter can turn them off
 - Presenter sees cursors in the app tab or a floating preview, not over other apps
 - With the optional Chrome extension (`extension/`), cursors are drawn on the page itself when sharing a Chrome tab or Chrome window. They are then part of the video, so viewers' apps stop drawing them there (presenter attribute `overlay` holds that area)
+- People watching can show the shared screen in full screen, sideways on phones. iPhones only allow real full screen for plain videos, so there it fills the page and turns the picture itself (`useFullScreen.ts`)
 - The camera is off when joining
 - Phones and tablets join in the browser: one finger points, two fingers zoom the shared screen. They cannot share their own screen, because mobile browsers do not allow it
 - Look: colours and shapes follow qlu.ai (dark violet, orange accent, frosted glass, pills, Inter), with Raza's own name, logo and wording. The colours are variables at the top of `src/index.css`

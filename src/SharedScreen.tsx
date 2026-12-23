@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { mdiFullscreen, mdiFullscreenExit, mdiScreenRotation } from '@mdi/js'
 import { RoomEvent, Track, type Participant, type Room } from 'livekit-client'
+import { IconButton } from './IconButton.tsx'
 import { colourOf } from './media.ts'
 import { VideoView } from './MediaViews.tsx'
+import type { FullScreen } from './useFullScreen.ts'
 import { isInside, overlayOf } from './useOverlay.ts'
 import { POINTING_TOPIC, readPointing, sendPointing } from './pointing.ts'
 
@@ -16,8 +19,12 @@ export default function SharedScreen(props: {
   room: Room
   presenter: Participant
   cursorsOn: boolean
+  /** Only for people watching. */
+  fullScreen?: FullScreen
+  /** More buttons for full screen, where the normal ones are hidden. */
+  children?: ReactNode
 }) {
-  const { room, presenter, cursorsOn } = props
+  const { room, presenter, cursorsOn, fullScreen } = props
   const [ratio, setRatio] = useState(16 / 9)
   const publication = presenter.getTrackPublication(Track.Source.ScreenShare)
   const track = publication?.videoTrack
@@ -26,18 +33,39 @@ export default function SharedScreen(props: {
   }, [])
   if (!track) return null
   return (
-    <div className="stage">
+    <div className={fullScreen?.turned ? 'stage turned' : 'stage'}>
       {/* The box has exactly the shape of the picture, so its edges are the picture's edges. */}
       <div className="picture" style={{ '--ratio': ratio } as React.CSSProperties}>
         <VideoView track={track} onSize={onSize} />
         {/* A new share starts with no old cursors on it. */}
-        {cursorsOn && <Cursors key={publication.trackSid} room={room} presenter={presenter} />}
+        {cursorsOn && (
+          <Cursors
+            key={publication.trackSid}
+            room={room}
+            presenter={presenter}
+            turned={!!fullScreen?.turned}
+          />
+        )}
       </div>
+      {fullScreen && (
+        <div className="stage-buttons">
+          {fullScreen.on && props.children}
+          {fullScreen.canTurn && (
+            <IconButton icon={mdiScreenRotation} label="Rotate" onClick={fullScreen.toggleTurn} />
+          )}
+          <IconButton
+            icon={fullScreen.on ? mdiFullscreenExit : mdiFullscreen}
+            label={fullScreen.on ? 'Exit full screen' : 'Full screen'}
+            onClick={() => (fullScreen.on ? fullScreen.exit() : void fullScreen.enter(ratio > 1))}
+          />
+        </div>
+      )}
     </div>
   )
 }
 
-function Cursors({ room, presenter }: { room: Room; presenter: Participant }) {
+function Cursors(props: { room: Room; presenter: Participant; turned: boolean }) {
+  const { room, presenter, turned } = props
   // Where the presenter's extension draws the cursors, they are in the video already.
   const drawn = overlayOf(presenter)
   const inVideo = (at: { x: number; y: number }) => !!drawn && isInside(at, drawn)
@@ -97,7 +125,7 @@ function Cursors({ room, presenter }: { room: Room; presenter: Participant }) {
 
   return (
     <>
-      {canPoint && <PointerArea room={room} onPing={addPing} />}
+      {canPoint && <PointerArea room={room} turned={turned} onPing={addPing} />}
       <div className="cursors" aria-hidden>
         {pings.filter((ping) => !inVideo(ping)).map((ping) => {
           const from = person(ping.identity)
@@ -141,9 +169,10 @@ function Cursors({ room, presenter }: { room: Room; presenter: Participant }) {
 /** Covers the shared picture and tells the others where this person is pointing. */
 function PointerArea(props: {
   room: Room
+  turned: boolean
   onPing: (identity: string, x: number, y: number) => void
 }) {
-  const { room, onPing } = props
+  const { room, turned, onPing } = props
   const pending = useRef<{ x: number; y: number }>(undefined)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
@@ -162,6 +191,13 @@ function PointerArea(props: {
   function position(event: MouseEvent) {
     const box = event.currentTarget.getBoundingClientRect()
     const fraction = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 1e4) / 1e4
+    if (turned) {
+      // A quarter turn to the right: the picture's left edge is at the top of the phone.
+      return {
+        x: fraction((event.clientY - box.top) / box.height),
+        y: fraction((box.right - event.clientX) / box.width),
+      }
+    }
     return {
       x: fraction((event.clientX - box.left) / box.width),
       y: fraction((event.clientY - box.top) / box.height),
