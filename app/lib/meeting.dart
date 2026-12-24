@@ -326,8 +326,9 @@ class Meeting extends ChangeNotifier {
       if (log != null) {
         final sender = _shared?.track?.sender;
         Timer.periodic(const Duration(seconds: 2), (timer) async {
-          if (_shared?.track?.sender != sender || sender == null || timer.tick > 16)
+          if (_shared?.track?.sender != sender || sender == null || timer.tick > 16) {
             return timer.cancel();
+          }
           final out = <String, Object?>{};
           for (final s in await sender.getStats()) {
             final wanted = switch (s.type) {
