@@ -7,7 +7,8 @@ the Store can sign it.
 ## Availability
 
 - **Markets:** all. **Price:** free.
-- **Visibility:** to keep strangers away, make it available but not discoverable, with a direct link only.
+- **Visibility:** public, and discoverable in the Store, so anyone can find and install it. Creating
+  meetings still needs the team password.
 
 ## Properties
 
