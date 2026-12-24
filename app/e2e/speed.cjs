@@ -2,6 +2,7 @@
 // shared by the app, and read back from the video on the website. Chrome sharing on the
 // website is measured too, and the app once more on a single processor core.
 // Usage: node app/e2e/speed.cjs <raza.exe> <livekit-server.exe>
+const os = require('node:os')
 const assert = require('node:assert')
 const { execFileSync } = require('node:child_process')
 const { chromium } = require('playwright')
@@ -75,14 +76,14 @@ test(async () => {
   await moving.goto(`data:text/html;charset=utf-8,${encodeURIComponent(MOVING)}`)
 
   // Several times, because a share can start badly now and then.
-  for (const who of ['chrome', 'app', 'app again', 'app once more', 'app on one core']) {
+  for (const who of ['one core shared', 'one core own', 'one core shared', 'one core own', 'one core shared', 'one core own', 'one core shared', 'one core own']) {
     const link = await createMeeting()
     const viewer = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage()
     await joinOnWebsite(viewer, link, 'Bina')
     // From Chrome, a small window gets the half-size copy, like a viewer on slow internet.
     const small = await (await browser.newContext({ viewport: { width: 640, height: 480 } })).newPage()
     await joinOnWebsite(small, link, 'Small')
-    let sharer
+    let sharer, pid
     try {
       if (who === 'chrome') {
         const page = await (await screen.newContext({ viewport: null })).newPage()
@@ -91,8 +92,11 @@ test(async () => {
         sharer = { stop: () => page.context().close() }
       } else {
         const started = await startApp(app, link)
+        pid = started.child.pid
         if (who.includes('one core')) {
-          execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${started.child.pid}).ProcessorAffinity = 1`])
+          const cores = os.cpus().length
+          const others = who.includes('own') ? 2 ** cores - 2 : 2 ** cores - 1
+          execFileSync('powershell', ['-NoProfile', '-c', `Get-Process chrome*,headless*,livekit*,php,node -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessorAffinity = ${others} }; (Get-Process -Id ${started.child.pid}).ProcessorAffinity = 1`])
         }
         sharer = {
           stop: () => {
@@ -112,7 +116,10 @@ test(async () => {
       }
       await sleep(6000)
       const height = await moving.evaluate(() => innerHeight)
+      const used = () => Number(execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${pid}).CPU`]).toString())
+      const [cpu, at] = [used(), Date.now()]
       const [result, smallResult] = await Promise.all([watch(viewer, 9000, height), watch(small, 9000, height)])
+      console.log(`\nspeed ${who} cpu ${(((used() - cpu) / (Date.now() - at)) * 1e5).toFixed(0)} % of ${os.cpus().length} cores`)
       console.log(`\nspeed ${who}, small window ${JSON.stringify(smallResult)}`)
       // Once nothing moves, how long until the picture has its full size again.
       await moving.evaluate(() => (window.still = true))
