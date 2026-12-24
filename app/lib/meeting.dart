@@ -12,6 +12,7 @@ import 'connection.dart';
 import 'cursors.dart';
 import 'pointing.dart';
 import 'screen_quality.dart';
+import 'start_speed.dart';
 import 'window.dart';
 
 /// Must stay the same as COLOURS in src/media.ts.
@@ -38,8 +39,8 @@ class Meeting extends ChangeNotifier {
   final bool cursorsInVideo;
   final void Function(Map<String, Object?> event)? log;
 
-  final Room _room = Room(
-    roomOptions: const RoomOptions(
+  final Room _room = createRoom(
+    const RoomOptions(
       adaptiveStream: true,
       dynacast: true,
       defaultScreenShareCaptureOptions: ScreenShareCaptureOptions(maxFrameRate: 15),
