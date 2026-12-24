@@ -33,5 +33,12 @@ class Pointing {
     return Pointing(type, (x as num).toDouble(), (y as num).toDouble());
   }
 
+  List<int> write() => utf8.encode(
+    jsonEncode({
+      'type': type.name,
+      if (type != PointingType.leave) ...{'x': x, 'y': y},
+    }),
+  );
+
   static bool _inPicture(Object? n) => n is num && n >= 0 && n <= 1;
 }

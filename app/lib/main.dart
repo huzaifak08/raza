@@ -1,11 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_webrtc/flutter_webrtc.dart' show DesktopCapturerSource;
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'call.dart';
+import 'home.dart';
 import 'meeting.dart';
+import 'pre_join.dart';
+import 'settings.dart';
+import 'theme.dart';
+import 'updates.dart';
 
 void main(List<String> arguments) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,7 +20,14 @@ void main(List<String> arguments) {
 
 /// Only used by the automatic test (app/e2e).
 class Options {
-  const Options({this.link, this.name, this.share = false, this.inVideo = false, this.logFile});
+  const Options({
+    this.link,
+    this.name,
+    this.share = false,
+    this.camera = false,
+    this.inVideo = false,
+    this.logFile,
+  });
 
   factory Options.parse(List<String> arguments) {
     String? value(String key) => arguments
@@ -26,6 +39,7 @@ class Options {
       name: value('name'),
       logFile: value('log'),
       share: arguments.contains('--share'),
+      camera: arguments.contains('--camera'),
       inVideo: arguments.contains('--cursors-in-video'),
     );
   }
@@ -33,6 +47,7 @@ class Options {
   final String? link;
   final String? name;
   final bool share;
+  final bool camera;
   final bool inVideo;
   final String? logFile;
 
@@ -48,8 +63,6 @@ class Options {
   }
 }
 
-const _accent = Color(0xfff25d0d);
-
 class RazaApp extends StatelessWidget {
   const RazaApp({super.key, this.options = const Options()});
   final Options options;
@@ -58,230 +71,121 @@ class RazaApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Raza',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: _accent,
-        primary: _accent,
-        onPrimary: Colors.white,
-        surface: const Color(0xff15141b),
-        brightness: Brightness.dark,
-      ),
-    ),
-    home: Home(options: options),
+    theme: razaTheme,
+    home: Root(options: options),
   );
 }
 
-class Home extends StatefulWidget {
-  const Home({super.key, required this.options});
+/// Shows home, the join screen, the call, or why the call ended.
+class Root extends StatefulWidget {
+  const Root({super.key, required this.options});
   final Options options;
 
   @override
-  State<Home> createState() => _HomeState();
+  State<Root> createState() => _RootState();
 }
 
-class _HomeState extends State<Home> {
-  late final _link = TextEditingController(text: widget.options.link);
-  late final _name = TextEditingController(text: widget.options.name);
+class _RootState extends State<Root> {
+  final _settings = Settings.load();
+  final _updates = Updates();
+  MeetingLink? _link;
   Meeting? _meeting;
-  bool _joining = false;
+
+  /// Why the last call ended.
   String? _message;
 
   @override
   void initState() {
     super.initState();
-    if (widget.options.link != null) _join();
+    final options = widget.options;
+    if (options.link case final link?) {
+      _link = MeetingLink.parse(link);
+      unawaited(_joinForTest());
+    } else {
+      unawaited(_updates.check());
+    }
   }
 
   @override
   void dispose() {
-    _link.dispose();
-    _name.dispose();
+    _updates.dispose();
     super.dispose();
   }
 
-  Future<void> _join() async {
-    final link = MeetingLink.parse(_link.text);
-    final name = _name.text.trim();
-    if (link == null || name.isEmpty) {
-      setState(
-        () => _message = link == null
-            ? 'Paste a whole Raza meeting link, like https://raza.huzaifakhan.com/m/…'
-            : 'Please enter your name.',
-      );
-      return;
-    }
-    setState(() {
-      _joining = true;
-      _message = null;
-    });
+  Future<void> _joinForTest() async {
+    final options = widget.options;
+    await _join((
+      name: options.name ?? 'Test',
+      mic: false,
+      camera: options.camera,
+      micId: '',
+      cameraId: '',
+    ));
+    final meeting = _meeting;
+    if (options.share && meeting != null) await meeting.share((await meeting.screens()).first);
+  }
+
+  Future<void> _join(Choices choices) async {
     final meeting = Meeting(cursorsInVideo: widget.options.inVideo, log: widget.options.log);
     try {
-      await meeting.join(link, name);
-      meeting.addListener(_onChange);
-      setState(() => _meeting = meeting);
-      if (widget.options.share) await meeting.share((await meeting.screens()).first);
-    } on RazaException catch (error) {
-      if (_meeting == null) await meeting.close();
-      if (mounted) setState(() => _message = error.message);
-    } finally {
-      if (mounted) setState(() => _joining = false);
+      await meeting.join(_link!, choices);
+    } on RazaException {
+      await meeting.close();
+      rethrow;
     }
+    meeting.addListener(_onChange);
+    setState(() {
+      _meeting = meeting;
+      _message = null;
+    });
   }
 
   void _onChange() {
     final meeting = _meeting;
     if (meeting == null || meeting.endedBecause == null) return;
     meeting.removeListener(_onChange);
+    // A dialog may still be open over the call.
+    Navigator.of(context).popUntil((route) => route.isFirst);
     setState(() {
       _message = meeting.endedBecause;
       _meeting = null;
     });
-    // Not while it is still telling its listeners.
-    Future(meeting.close);
+    unawaited(_updates.check());
+    // Not while it is still telling its listeners, and after the call is off the screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) => meeting.close());
   }
+
+  void _goHome() => setState(() => _link = _message = null);
 
   @override
   Widget build(BuildContext context) {
-    final meeting = _meeting;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(28),
-            child: meeting != null
-                ? CallView(meeting: meeting)
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 16,
-                    children: [
-                      Text('Raza', style: Theme.of(context).textTheme.headlineMedium),
-                      const Text(
-                        'Windows test: share your screen and see your team’s cursors on it.',
-                      ),
-                      TextField(
-                        controller: _link,
-                        decoration: const InputDecoration(
-                          labelText: 'Meeting link',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      TextField(
-                        controller: _name,
-                        maxLength: 40,
-                        decoration: const InputDecoration(
-                          labelText: 'Your name',
-                          border: OutlineInputBorder(),
-                          counterText: '',
-                        ),
-                        onSubmitted: (_) => _joining ? null : _join(),
-                      ),
-                      if (_message case final message?)
-                        Text(message, style: const TextStyle(color: Color(0xffff8a8a))),
-                      FilledButton(
-                        onPressed: _joining ? null : _join,
-                        child: Text(_joining ? 'Joining…' : 'Join meeting'),
-                      ),
-                    ],
-                  ),
+    if (_meeting case final meeting?) return CallView(meeting: meeting, settings: _settings);
+    if (_message case final message?) {
+      return RazaPage(
+        onHome: _goHome,
+        child: GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 16,
+            children: [
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+              ),
+              FilledButton(
+                onPressed: () => setState(() => _message = null),
+                child: const Text('Rejoin'),
+              ),
+              TextButton(onPressed: _goHome, child: const Text('Back to home')),
+            ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class CallView extends StatefulWidget {
-  const CallView({super.key, required this.meeting});
-  final Meeting meeting;
-
-  @override
-  State<CallView> createState() => _CallViewState();
-}
-
-class _CallViewState extends State<CallView> {
-  String? _error;
-
-  Future<void> _try(Future<void> Function() action) async {
-    setState(() => _error = null);
-    try {
-      await action();
-    } on RazaException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      );
     }
-  }
-
-  Future<void> _share() async {
-    final screens = await widget.meeting.screens();
-    if (!mounted) return;
-    if (screens.isEmpty) throw const RazaException('No screen was found.');
-    final screen = screens.length == 1 ? screens.first : await _choose(screens);
-    if (screen != null) await widget.meeting.share(screen);
-  }
-
-  Future<DesktopCapturerSource?> _choose(List<DesktopCapturerSource> screens) => showDialog(
-    context: context,
-    builder: (context) => SimpleDialog(
-      title: const Text('Which screen?'),
-      children: [
-        for (final (i, screen) in screens.indexed)
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, screen),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 6,
-              children: [
-                if (screen.thumbnail case final picture? when picture.isNotEmpty)
-                  Image.memory(picture, width: 240, gaplessPlayback: true),
-                Text('Screen ${i + 1}'),
-              ],
-            ),
-          ),
-      ],
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final meeting = widget.meeting;
-    return ListenableBuilder(
-      listenable: meeting,
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          Text(
-            meeting.sharing ? 'You are sharing your screen' : 'In the meeting',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          for (final person in meeting.people)
-            Row(
-              spacing: 10,
-              children: [
-                CircleAvatar(radius: 6, backgroundColor: Color(Meeting.colourOf(person))),
-                Expanded(child: Text(person.name, overflow: TextOverflow.ellipsis)),
-              ],
-            ),
-          const SizedBox(height: 4),
-          if (_error case final error?)
-            Text(error, style: const TextStyle(color: Color(0xffff8a8a))),
-          FilledButton(
-            onPressed: meeting.busy
-                ? null
-                : () => _try(meeting.sharing ? meeting.stopSharing : _share),
-            child: Text(meeting.sharing ? 'Stop sharing' : 'Share entire screen'),
-          ),
-          if (meeting.sharing)
-            OutlinedButton(
-              onPressed: meeting.busy ? null : () => _try(meeting.toggleCursors),
-              child: Text(meeting.cursorsOn ? 'Turn cursors off' : 'Turn cursors on'),
-            ),
-          OutlinedButton(
-            onPressed: meeting.busy ? null : () => _try(meeting.toggleMic),
-            child: Text(meeting.micOn ? 'Mute' : 'Turn microphone on'),
-          ),
-          TextButton(onPressed: () => _try(meeting.leave), child: const Text('Leave')),
-        ],
-      ),
-    );
+    if (_link == null) {
+      return Home(updates: _updates, onMeeting: (link) => setState(() => _link = link));
+    }
+    return PreJoin(settings: _settings, onJoin: _join, onHome: _goHome);
   }
 }

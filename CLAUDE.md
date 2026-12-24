@@ -29,14 +29,14 @@ See README.md for commands and layout.
 - Phones and tablets join in the browser: one finger points, two fingers zoom the shared screen. iPhones can share their own screen from iOS 27 on. Android browsers do not allow it (checked December 2026), so the button is hidden there
 - Look: colours and shapes follow qlu.ai (dark violet, orange accent, frosted glass, pills, Inter), with Raza's own name, logo and wording. The colours are variables at the top of `src/index.css`
 
-## Windows app (test, `app/`)
+## Windows app (`app/`)
 
 - Flutter, so it can become a mobile app later. Windows only for now. The website stays as it is
 - Uses the website's API, cursor messages and attributes: app and website users share a call. Change both when one changes (`src/pointing.ts`, `src/media.ts`)
 - Cursors are native windows over the whole shared monitor, left out of the video (`cursor_overlay.cpp`). If Windows can't leave them out, the app sets `overlay` to the whole picture
 - It sends one copy of the screen, no faster than the slowest viewer's shared speed: two copies often started badly on Windows (`screen_quality.dart`)
-- GitHub Actions builds it and tests a real call on Windows (`windows.yml`); the app is that run's download. It is unsigned
-- The design, chat, camera and an installer come only after the test works on real computers
+- It has what the website has: same look, camera, chat, watching and pointing at others' screens, full screen, invites, new meetings, speed and duration
+- GitHub Actions builds it and tests real calls on Windows (`windows.yml`). From main it then publishes a GitHub release with the installer (Inno Setup, no administrator rights). Installed apps download newer releases and install them when the person agrees. It is unsigned
 
 Not in version 1: recording, transcripts, calendar, remote control, desktop or mobile apps.
 

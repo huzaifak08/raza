@@ -12,10 +12,18 @@ class RazaException implements Exception {
 }
 
 const _messages = {
+  'wrong_password': 'That is not the team password.',
+  'too_many_attempts': 'Too many wrong passwords. Please wait 15 minutes and try again.',
   'unknown_meeting': 'This meeting link is not valid. Check that you copied all of it.',
   'bad_name': 'Please enter a name of up to 40 characters.',
+  'bad_email': 'One of the email addresses is not valid.',
+  'bad_email_count': 'Enter between 1 and 5 email addresses.',
+  'too_many_invites': 'Too many invites were sent today. Copy the link and send it yourself.',
+  'email_not_set_up': 'Email is not set up on the server yet. Copy the link and send it yourself.',
   'not_configured': 'Raza is not set up on the server yet.',
 };
+
+const _wrong = RazaException('Something went wrong. Please try again.');
 
 /// A Raza meeting link. Only Raza's own address is accepted, and this computer for development.
 class MeetingLink {
@@ -24,30 +32,62 @@ class MeetingLink {
   final Uri server;
   final String meeting;
 
+  static final live = Uri.parse('https://raza.huzaifakhan.com');
+
   static MeetingLink? parse(String text) {
     final uri = Uri.tryParse(text.trim());
     final id = uri == null ? null : RegExp(r'^/m/([0-9a-f]{40})/?$').firstMatch(uri.path)?.group(1);
     if (uri == null || id == null) return null;
-    final live = uri.scheme == 'https' && uri.host == 'raza.huzaifakhan.com' && uri.port == 443;
     final local = uri.scheme == 'http' && uri.host == 'localhost';
-    if (!live && !local) return null;
-    return MeetingLink(Uri(scheme: uri.scheme, host: uri.host, port: uri.port), id);
+    if (!uri.isScheme('https') && !local || uri.origin != live.origin && !local) return null;
+    return MeetingLink(Uri.parse(uri.origin), id);
   }
+
+  @override
+  String toString() => '${server.origin}/m/$meeting';
 }
 
 /// Stays the same while the app runs, so rejoining does not use up a second place.
 final _tab = _randomId();
 
-Future<({String url, String token})> joinMeeting(MeetingLink link, String name) async {
+Future<({String url, String token})> joinMeeting(MeetingLink link, String name) async =>
+    switch (await _post(link.server, 'join', {
+      'meeting': link.meeting,
+      'name': name,
+      'tab': _tab,
+    })) {
+      {'url': final String url, 'token': final String token} => (url: url, token: token),
+      _ => throw _wrong,
+    };
+
+/// Needs the shared team password.
+Future<MeetingLink> createMeeting(Uri server, String password) async =>
+    switch (await _post(server, 'create', {'password': password})) {
+      {'meeting': final String meeting} => MeetingLink(server, meeting),
+      _ => throw _wrong,
+    };
+
+/// Emails the link. Returns the addresses it could not be sent to.
+Future<List<String>> sendInvites(MeetingLink link, String name, List<String> emails) async =>
+    switch (await _post(link.server, 'invite', {
+      'meeting': link.meeting,
+      'name': name,
+      'emails': emails,
+    })) {
+      {'failed': final List<Object?> failed} => failed.whereType<String>().toList(),
+      _ => throw _wrong,
+    };
+
+Future<Object?> _post(Uri server, String endpoint, Map<String, Object?> body) async {
   final http.Response response;
   try {
     response = await http
         .post(
-          link.server.replace(path: '/api/join.php'),
+          server.replace(path: '/api/$endpoint.php'),
           headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'meeting': link.meeting, 'name': name, 'tab': _tab}),
+          body: jsonEncode(body),
         )
-        .timeout(const Duration(seconds: 15));
+        .timeout(const Duration(seconds: 20));
   } on Exception {
     throw const RazaException('Could not reach Raza. Check your internet connection.');
   }
@@ -57,13 +97,9 @@ Future<({String url, String token})> joinMeeting(MeetingLink link, String name) 
   } on FormatException {
     // Handled below.
   }
-  if (response.statusCode == 200 && data is Map) {
-    final url = data['url'], token = data['token'];
-    if (url is String && token is String) return (url: url, token: token);
-  }
-  throw RazaException(
-    _messages[data is Map ? data['error'] : null] ?? 'Something went wrong. Please try again.',
-  );
+  if (response.statusCode == 200) return data;
+  final message = _messages[data is Map ? data['error'] : null];
+  throw message == null ? _wrong : RazaException(message);
 }
 
 /// A random UUID, like crypto.randomUUID() in the browser.

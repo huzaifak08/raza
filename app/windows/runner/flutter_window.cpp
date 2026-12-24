@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -26,6 +28,21 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   cursor_overlay_ = std::make_unique<CursorOverlay>(flutter_controller_->engine()->messenger());
+  window_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "raza/window",
+      &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    const bool* on = std::get_if<bool>(call.arguments());
+    if (on && call.method_name() == "fullScreen") {
+      SetFullScreen(*on);
+    } else if (on && call.method_name() == "keepAwake") {
+      SetThreadExecutionState(*on ? ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED
+                                  : ES_CONTINUOUS);
+    } else {
+      return result->NotImplemented();
+    }
+    result->Success();
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -40,7 +57,34 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+// Without its frame, the window covers the whole monitor it is on, also the taskbar.
+void FlutterWindow::SetFullScreen(bool on) {
+  HWND window = GetHandle();
+  if (on == full_screen_ || !window) {
+    return;
+  }
+  const LONG_PTR style = GetWindowLongPtr(window, GWL_STYLE);
+  if (on) {
+    MONITORINFO monitor = {sizeof(MONITORINFO)};
+    if (!GetWindowPlacement(window, &before_full_screen_) ||
+        !GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)) {
+      return;
+    }
+    const RECT& all = monitor.rcMonitor;
+    SetWindowLongPtr(window, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
+    SetWindowPos(window, HWND_TOP, all.left, all.top, all.right - all.left, all.bottom - all.top,
+                 SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+  } else {
+    SetWindowLongPtr(window, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
+    SetWindowPlacement(window, &before_full_screen_);
+    SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+  }
+  full_screen_ = on;
+}
+
 void FlutterWindow::OnDestroy() {
+  window_channel_ = nullptr;
   cursor_overlay_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -64,6 +108,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_GETMINMAXINFO: {
+      // The call's buttons need this much room.
+      const UINT dpi = GetDpiForWindow(hwnd);
+      auto* limits = reinterpret_cast<MINMAXINFO*>(lparam);
+      limits->ptMinTrackSize = {MulDiv(760, dpi, 96), MulDiv(520, dpi, 96)};
+      return 0;
+    }
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

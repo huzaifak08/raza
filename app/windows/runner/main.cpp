@@ -2,6 +2,8 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <algorithm>
+
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -25,8 +27,17 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  Win32Window::Size size(460, 540);
+  // In the middle of the screen, and never larger than it. In units of 1/96 inch.
+  RECT area = {0, 0, 1280, 720};
+  ::SystemParametersInfo(SPI_GETWORKAREA, 0, &area, 0);
+  const int dpi = static_cast<int>(::GetDpiForSystem());
+  const int area_width = ::MulDiv(area.right - area.left, 96, dpi);
+  const int area_height = ::MulDiv(area.bottom - area.top, 96, dpi);
+  const int width = std::min(1100, area_width);
+  const int height = std::min(740, area_height);
+  Win32Window::Point origin(::MulDiv(area.left, 96, dpi) + (area_width - width) / 2,
+                            ::MulDiv(area.top, 96, dpi) + (area_height - height) / 2);
+  Win32Window::Size size(width, height);
   if (!window.Create(L"Raza", origin, size)) {
     return EXIT_FAILURE;
   }

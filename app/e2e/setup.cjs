@@ -91,18 +91,19 @@ const joinOnWebsite = async (page, link, name) => {
   }
 }
 
-/** Starts the app and lets it share. `events()` is what it wrote to its log so far. */
-const startApp = async (app, link, args = []) => {
+/** Starts the app in a meeting, by default sharing its screen. `events()` is what it wrote to its log so far. */
+const startApp = async (app, link, args = ['--share']) => {
   const logFile = path.join(folder, `app-${Date.now()}.log`)
-  const child = start(app, [`--link=${link}`, '--name=App', '--share', `--log=${logFile}`, ...args])
+  const child = start(app, [`--link=${link}`, '--name=App', `--log=${logFile}`, ...args])
   const events = () =>
     fs.existsSync(logFile)
       ? fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
       : []
-  const shared = await until('the app shares', () => {
+  const wanted = args.includes('--share') ? 'sharing' : 'joined'
+  const shared = await until(`the app is ${wanted}`, () => {
     const failed = events().find((e) => /failed/.test(e.event))
     if (failed) throw new Error(JSON.stringify(failed))
-    return events().find((e) => e.event === 'sharing')
+    return events().find((e) => e.event === wanted)
   })
   return { child, events, shared }
 }

@@ -20,7 +20,7 @@ Status: calls, screen sharing, cursors, chat and email invites work.
 - `public/.htaccess`: routes meeting links to the React app
 - `config.example.php`: template for the server config, which lives outside the web folder
 - `extension/`: optional Chrome extension that draws cursors on the shared Chrome page. It is not part of the website build.
-- `app/`: test app for Windows, made with Flutter. See `app/README.md`. It is not part of the website build.
+- `app/`: app for Windows, made with Flutter. See `app/README.md`. It is not part of the website build.
 
 ## Chrome extension
 

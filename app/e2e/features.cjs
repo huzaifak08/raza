@@ -1,0 +1,169 @@
+// The app as a member of a call, on Windows: installs it, then checks the camera, watching someone's
+// screen, pointing at it with the real mouse, full screen, chat, and updating over a running app.
+// Usage: node app/e2e/features.cjs <raza-setup.exe> <livekit-server.exe>, from the repository root, with
+// `dist` built, Playwright installed and OBS's virtual camera registered.
+const { execFileSync, execSync } = require('node:child_process')
+const assert = require('node:assert')
+const fs = require('node:fs')
+const path = require('node:path')
+const { chromium } = require('playwright')
+const { sleep, until, startServers, test, createMeeting, joinOnWebsite, startApp } = require('./setup.cjs')
+
+const [, , setup, livekit] = process.argv
+const app = path.join(process.env.LOCALAPPDATA, 'Programs', 'Raza', 'raza.exe')
+const ok = (text) => console.log(`ok   ${text}`)
+
+const powershell = (script) =>
+  execFileSync('powershell', ['-NoProfile', '-c', `
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    Add-Type -Name U -Namespace W -MemberDefinition '
+      [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+      [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+      [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);
+      [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr w);
+      [DllImport("user32.dll")] public static extern System.IntPtr FindWindow(string c, string t);
+      [DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr w, out System.Drawing.Rectangle r);
+    ' -ReferencedAssemblies System.Drawing
+    [void][W.U]::SetProcessDPIAware()
+    $w = [W.U]::FindWindow($null, 'Raza')
+    ${script}`]).toString().trim()
+
+/** The real screen, also printed into the log. */
+const picture = (name) => {
+  const file = path.resolve(`viewer-${name}.jpg`)
+  powershell(`
+    $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+    $i.Save('${file}', [System.Drawing.Imaging.ImageFormat]::Jpeg)`)
+  console.log(`picture: ${fs.readFileSync(file).toString('base64')}`)
+}
+/** The app's window: left, top, right, bottom. */
+const place = () => {
+  const [left, top, right, bottom] = powershell(
+    `$r = New-Object System.Drawing.Rectangle; [void][W.U]::GetWindowRect($w, [ref]$r); "$($r.X) $($r.Y) $($r.Width) $($r.Height)"`,
+  ).split(' ').map(Number)
+  return { left, top, right, bottom }
+}
+const click = (x, y) =>
+  powershell(`
+    [void][W.U]::SetForegroundWindow($w); [void][W.U]::SetCursorPos(${Math.round(x) - 6}, ${Math.round(y)}); Start-Sleep -Milliseconds 150
+    [void][W.U]::SetCursorPos(${Math.round(x)}, ${Math.round(y)}); Start-Sleep -Milliseconds 150
+    [W.U]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [W.U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)`)
+const keys = (text) =>
+  powershell(`[void][W.U]::SetForegroundWindow($w); Start-Sleep -Milliseconds 150; [System.Windows.Forms.SendKeys]::SendWait('${text}')`)
+const running = () => execSync('tasklist /FI "IMAGENAME eq raza.exe"').toString().includes('raza.exe')
+
+test(async () => {
+  execFileSync(setup, ['/SILENT'])
+  assert(fs.existsSync(app))
+  await until('the installer opens the app', running)
+  await sleep(4000)
+  picture('home')
+  // An update: installs over the app while it runs, and opens the new one.
+  execFileSync(setup, ['/SILENT'])
+  await until('it opens again', running)
+  ok('installs, updates and opens')
+  await sleep(2000)
+  execSync('taskkill /F /IM raza.exe')
+
+  await startServers(livekit)
+  const browser = await chromium.launch({
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  })
+  const link = await createMeeting()
+  const [bina, cem] = await Promise.all(
+    ['Bina', 'Cem'].map(async (name) => {
+      const page = await (await browser.newContext({ viewport: { width: 1300, height: 900 } })).newPage()
+      // A picture of its own instead of a screen, because this browser has no window.
+      await page.addInitScript(() => {
+        navigator.mediaDevices.getDisplayMedia = async () => {
+          const canvas = Object.assign(document.createElement('canvas'), { width: 1600, height: 900 })
+          const g = canvas.getContext('2d')
+          setInterval(() => {
+            g.fillStyle = '#fff'
+            g.fillRect(0, 0, 1600, 900)
+            g.fillStyle = '#123'
+            g.font = '60px sans-serif'
+            g.fillText(`Shared by the website ${new Date().toLocaleTimeString()}`, 200, 450)
+          }, 100)
+          return canvas.captureStream(10)
+        }
+      })
+      await joinOnWebsite(page, link, name)
+      return page
+    }),
+  )
+  const { child, events } = await startApp(app, link, ['--camera'])
+  try {
+    const camera = await until('the camera starts or fails', () => events().find((e) => /^camera/.test(e.event)))
+    assert(camera.on, JSON.stringify(camera))
+    await bina.waitForFunction(() => {
+      const tile = [...document.querySelectorAll('.tile')].find((t) => t.innerText.includes('App'))
+      return tile?.querySelector('video')?.videoWidth > 0
+    })
+    await bina.getByRole('button', { name: 'Turn camera on' }).click()
+    await sleep(3000)
+    picture('camera')
+    ok('the website shows the app’s camera')
+
+    await bina.getByRole('button', { name: 'Chat' }).click()
+    await bina.getByLabel('Message', { exact: true }).fill('Hello from the website')
+    await bina.keyboard.press('Enter')
+    await until('the message arrives', () => events().find((e) => e.event === 'chat'))
+    let at = place()
+    const [middle, buttons] = [(at.left + at.right) / 2, at.bottom - 56]
+    click(middle + 152, buttons) // the chat button
+    await sleep(1000)
+    keys('Hi from the app{ENTER}')
+    await bina.locator('.message', { hasText: 'Hi from the app' }).waitFor()
+    picture('chat')
+    keys('{ESC}')
+    ok('chat works both ways')
+
+    await cem.getByRole('button', { name: 'Share screen' }).click()
+    const watching = await until('the app shows the screen', () => events().find((e) => e.event === 'watching'))
+    assert(Math.abs(watching.width / watching.height - 16 / 9) < 0.02)
+    const point = async (x, y) => {
+      const box = await bina.locator('.picture').boundingBox()
+      await bina.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps: 3 })
+    }
+    await point(0.3, 0.4)
+    await until('Bina’s cursor is drawn', () =>
+      events().find((e) => e.event === 'drawn' && Math.abs(e.x - 0.3) < 0.01 && Math.abs(e.y - 0.4) < 0.01),
+    )
+    keys('{F11}')
+    await sleep(1500)
+    const full = place()
+    const screen = powershell('$b = [System.Windows.Forms.SystemInformation]::VirtualScreen; "$($b.Width) $($b.Height)"').split(' ').map(Number)
+    assert.deepEqual([full.left, full.top, full.right, full.bottom], [0, 0, ...screen])
+    // The picture is as large as fits, in the middle.
+    const [w, h] = screen
+    const [pw, ph] = w / h > 16 / 9 ? [(h * 16) / 9, h] : [w, (w * 9) / 16]
+    click((w - pw) / 2 + pw * 0.6, (h - ph) / 2 + ph * 0.7)
+    const cursor = bina.locator('.cursor', { hasText: 'App' })
+    await cursor.waitFor()
+    await sleep(300)
+    const seen = await cursor.evaluate((e) => [parseFloat(e.style.left), parseFloat(e.style.top)])
+    console.log('the app points at 60, 70 %, the website shows', seen.join(', '))
+    assert(Math.abs(seen[0] - 60) < 0.5 && Math.abs(seen[1] - 70) < 0.5)
+    await point(0.31, 0.41)
+    await sleep(300)
+    picture('full')
+    keys('{ESC}')
+    await sleep(1000)
+    at = place()
+    assert(at.right - at.left < w || at.bottom - at.top < h || screen[0] < 1100, 'the window is back')
+    picture('watching')
+    ok('watching, pointing and full screen')
+    const problems = events().filter((e) => /problem|failed/.test(e.event))
+    assert.deepEqual(problems, [])
+  } catch (error) {
+    console.log('app log:', JSON.stringify(events().slice(-15)))
+    picture('failed')
+    throw error
+  } finally {
+    child.kill()
+    await browser.close()
+  }
+})

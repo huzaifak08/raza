@@ -18,7 +18,7 @@ async function run(browser, inVideo) {
   const viewer = await (await browser.newContext({ viewport: { width: 1300, height: 900 } })).newPage()
   await joinOnWebsite(viewer, link, 'Bina')
 
-  const { child, events, shared } = await startApp(app, link, inVideo ? ['--cursors-in-video'] : [])
+  const { child, events, shared } = await startApp(app, link, ['--share', ...(inVideo ? ['--cursors-in-video'] : [])])
   try {
     console.log(JSON.stringify(shared))
     await viewer.waitForFunction(() => document.querySelector('.picture video')?.videoWidth > 0)

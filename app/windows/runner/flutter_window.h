@@ -2,7 +2,9 @@
 #define RUNNER_FLUTTER_WINDOW_H_
 
 #include <flutter/dart_project.h>
+#include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
 
 #include <memory>
 
@@ -32,6 +34,12 @@ class FlutterWindow : public Win32Window {
 
   // Draws the team's cursors on the shared screen.
   std::unique_ptr<CursorOverlay> cursor_overlay_;
+
+  // Lets the app fill the screen and keep the display on (lib/window.dart).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;
+  bool full_screen_ = false;
+  WINDOWPLACEMENT before_full_screen_ = {sizeof(WINDOWPLACEMENT)};
+  void SetFullScreen(bool on);
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

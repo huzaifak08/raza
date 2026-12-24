@@ -1,14 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show ChangeNotifier, Color, ValueNotifier;
 import 'package:flutter_webrtc/flutter_webrtc.dart'
     show DesktopCapturerSource, SourceType, desktopCapturer;
 import 'package:livekit_client/livekit_client.dart';
 
 import 'api.dart';
+import 'chat.dart';
+import 'connection.dart';
 import 'cursors.dart';
 import 'pointing.dart';
 import 'screen_quality.dart';
+import 'window.dart';
 
 /// Must stay the same as COLOURS in src/media.ts.
 const _colours = ['#e5484d', '#0b8bd9', '#2b9a66', '#c2570c', '#8e4ec6'];
@@ -18,7 +22,15 @@ const _noColour = '#6b7280';
 /// slow for a long time.
 const _settled = Duration(seconds: 2);
 
-/// One call: joining, sharing a screen, and passing the team's cursors on to Windows.
+// When to measure this person's internet speed, as on the website (src/connection.ts).
+const _firstSpeedAfter = Duration(seconds: 3); // joining itself needs the connection
+const _speedEvery = Duration(minutes: 1);
+const _speedNotSoonerThan = Duration(seconds: 30);
+
+/// What was chosen before joining.
+typedef Choices = ({String name, bool mic, bool camera, String micId, String cameraId});
+
+/// One call: joining, devices, sharing a screen, and passing the team's cursors on to Windows.
 class Meeting extends ChangeNotifier {
   Meeting({this.cursorsInVideo = false, this.log});
 
@@ -28,7 +40,7 @@ class Meeting extends ChangeNotifier {
 
   final Room _room = Room(
     roomOptions: const RoomOptions(
-      adaptiveStream: true, // nobody's video is shown here yet, so none is downloaded
+      adaptiveStream: true,
       dynacast: true,
       defaultScreenShareCaptureOptions: ScreenShareCaptureOptions(maxFrameRate: 15),
     ),
@@ -41,6 +53,19 @@ class Meeting extends ChangeNotifier {
   bool _guessed = false; // _bitrate, because somebody's speed was not known yet
   bool _busy = false;
   String? _colour;
+  String _cameraId = '';
+  late final MeetingLink link;
+  Timer? _speedTimer;
+  Stopwatch? _speedMeasured;
+  final _pointings = StreamController<({RemoteParticipant from, Pointing pointing})>.broadcast();
+
+  /// How far the server's clock is ahead of this computer's.
+  Duration _ahead = Duration.zero;
+
+  late final Chat chat = Chat(send: _sendChat);
+
+  /// A problem to show for a moment.
+  final ValueNotifier<String?> notice = ValueNotifier(null);
 
   /// Set when the call is over.
   String? endedBecause;
@@ -50,10 +75,39 @@ class Meeting extends ChangeNotifier {
   LocalParticipant? get _me => _room.localParticipant;
   bool get micOn => _me?.isMicrophoneEnabled() ?? false;
   bool get cursorsOn => _me?.attributes['cursors'] != 'off';
-  List<Participant> get people => [?_me, ..._room.remoteParticipants.values];
+  bool get cameraOn => _me?.isCameraEnabled() ?? false;
+  bool get reconnecting => _room.connectionState != ConnectionState.connected;
+  bool isMe(Participant person) => person is LocalParticipant;
 
-  Future<void> join(MeetingLink link, String name) async {
-    final pass = await joinMeeting(link, name);
+  /// Where the others point on the screen that is being shown here.
+  Stream<({RemoteParticipant from, Pointing pointing})> get pointings => _pointings.stream;
+
+  List<Participant> get people => [
+    ?_me,
+    ..._room.remoteParticipants.values.toList()..sort((a, b) => a.joinedAt.compareTo(b.joinedAt)),
+  ];
+
+  /// Two people can press Share at the same moment. Everyone then agrees on the lowest identity.
+  Participant? get presenter {
+    final sharing = [
+      for (final p in people)
+        if (p is LocalParticipant ? _shared != null : screenOf(p) != null) p,
+    ]..sort((a, b) => a.identity.compareTo(b.identity));
+    return sharing.firstOrNull;
+  }
+
+  static VideoTrack? _video(Participant person, TrackSource source) {
+    final publication = person.getTrackPublicationBySource(source);
+    final track = publication?.track;
+    return publication == null || publication.muted || track is! VideoTrack ? null : track;
+  }
+
+  static VideoTrack? screenOf(Participant person) => _video(person, TrackSource.screenShareVideo);
+  static VideoTrack? cameraOf(Participant person) => _video(person, TrackSource.camera);
+
+  Future<void> join(MeetingLink link, Choices choices) async {
+    this.link = link;
+    final pass = await joinMeeting(link, choices.name);
     _listen();
     try {
       await _room.connect(pass.url, pass.token);
@@ -63,9 +117,22 @@ class Meeting extends ChangeNotifier {
         'Could not join. The meeting may be full (3 people at most), or your connection dropped.',
       );
     }
-    unawaited(_set({'app': 'windows'}));
+    _ahead = (_me?.joinedAt ?? DateTime.now()).difference(DateTime.now());
     _pickColour();
+    _speedTimer = Timer(_firstSpeedAfter, () {
+      unawaited(_measureSpeed());
+      _speedTimer = Timer.periodic(_speedEvery, (_) => _measureSpeed());
+    });
     log?.call({'event': 'joined'});
+    _cameraId = choices.cameraId;
+    unawaited(AppWindow.keepAwake(true));
+    unawaited(_startDevices(choices));
+  }
+
+  Future<void> _startDevices(Choices choices) async {
+    if (choices.micId.isNotEmpty) await chooseMic(choices.micId);
+    if (choices.mic) await toggleMic();
+    if (choices.camera) await toggleCamera();
   }
 
   void _listen() {
@@ -77,26 +144,118 @@ class Meeting extends ChangeNotifier {
         if (event.attributes.containsKey('speed')) unawaited(_adjust());
       })
       ..on<ParticipantDisconnectedEvent>((event) {
-        if (sharing) unawaited(_cursors.leave(event.participant.identity));
-        notifyListeners();
+        final from = event.participant;
+        if (sharing) unawaited(_cursors.leave(from.identity));
+        _pointings.add((from: from, pointing: const Pointing(PointingType.leave)));
       })
-      ..on<TrackMutedEvent>((_) => notifyListeners())
-      ..on<TrackUnmutedEvent>((_) => notifyListeners())
+      ..on<RoomReconnectedEvent>((_) => _measureSpeed()) // perhaps on another network now
       ..on<RoomDisconnectedEvent>((event) {
         _shared = null;
+        _speedTimer?.cancel();
         unawaited(_cursors.stop());
-        endedBecause = event.reason == DisconnectReason.clientInitiated
-            ? 'You left the meeting.'
-            : 'You lost connection to the meeting.';
+        unawaited(AppWindow.keepAwake(false));
+        endedBecause = switch (event.reason) {
+          DisconnectReason.clientInitiated => 'You left the meeting.',
+          DisconnectReason.duplicateIdentity => 'You joined this meeting from another window.',
+          DisconnectReason.roomDeleted => 'The meeting has ended.',
+          _ => 'You lost connection to the meeting.',
+        };
         notifyListeners();
+      })
+      ..listen((event) {
+        if (event is! DataReceivedEvent) _changed();
       });
+  }
+
+  void _changed() {
+    if (endedBecause != null) return;
+    notifyListeners();
+    if (sharing && !_busy && presenter != _me) unawaited(stopSharing());
+  }
+
+  /// How long the meeting has been going on: the same for everyone, also for people who join late.
+  /// Everyone passes on the earliest time they know, so it survives the first person leaving.
+  Duration get duration {
+    final now = DateTime.now().add(_ahead);
+    final start = _started(now);
+    final known = int.tryParse(_me?.attributes['started'] ?? '');
+    if (_me != null && !reconnecting && (known == null || known > start) && start != _passedOn) {
+      _passedOn = start;
+      unawaited(_set({'started': '$start'}));
+    }
+    return Duration(milliseconds: now.millisecondsSinceEpoch - start);
+  }
+
+  int? _passedOn;
+
+  int _started(DateTime now) {
+    final latest = now.millisecondsSinceEpoch;
+    final earliest = latest - const Duration(days: 1).inMilliseconds;
+    var start = latest;
+    for (final p in people) {
+      for (final time in [
+        p.joinedAt.millisecondsSinceEpoch,
+        int.tryParse(p.attributes['started'] ?? '') ?? 0,
+      ]) {
+        if (time > earliest && time < start) start = time;
+      }
+    }
+    return start;
+  }
+
+  Future<void> _measureSpeed() async {
+    final me = _me;
+    if (me == null || reconnecting) return;
+    if (_speedMeasured case final last? when last.elapsed < _speedNotSoonerThan) return;
+    final before = double.tryParse(me.attributes['speed'] ?? '');
+    // Do not make a struggling call worse.
+    if (me.connectionQuality == ConnectionQuality.poor && before != null) return;
+    _speedMeasured = Stopwatch()..start();
+    final speed = await measureSpeed(link.server, before: before);
+    if (speed != null && endedBecause == null) await _set({'speed': speed.toStringAsFixed(1)});
+  }
+
+  Future<void> _sendChat(String text) async {
+    final me = _me;
+    if (me == null || reconnecting) throw const RazaException('Not connected.');
+    await me.publishData(utf8.encode(text), reliable: true, topic: chatTopic);
+    chat.add(from: me.identity, name: me.name, colour: colourOf(me), mine: true, text: text);
+  }
+
+  /// Tells the others where this person points on the shared screen.
+  void point(Pointing pointing) {
+    // Moves may be dropped on a bad connection because the next one replaces them.
+    unawaited(
+      _me
+          ?.publishData(
+            pointing.write(),
+            reliable: pointing.type != PointingType.move,
+            topic: pointingTopic,
+          )
+          .catchError((Object _) {}),
+    );
   }
 
   void _onData(DataReceivedEvent event) {
     final from = event.participant;
-    if (event.topic != pointingTopic || from == null || !sharing || !cursorsOn) return;
+    if (from == null) return;
+    if (event.topic == chatTopic) {
+      final text = readChat(event.data);
+      if (text == null) return;
+      log?.call({'event': 'chat', 'text': text});
+      chat.add(
+        from: from.identity,
+        name: from.name,
+        colour: colourOf(from),
+        mine: false,
+        text: text,
+      );
+    }
+    if (event.topic != pointingTopic) return;
     final pointing = Pointing.read(event.data);
     if (pointing == null) return;
+    if (!sharing) return _pointings.add((from: from, pointing: pointing));
+    if (!cursorsOn) return;
     log?.call({'event': 'pointing', 'type': pointing.type.name, 'x': pointing.x, 'y': pointing.y});
     unawaited(_draw(from, pointing));
   }
@@ -114,7 +273,7 @@ class Meeting extends ChangeNotifier {
     return int.parse((_colours.contains(given) ? given! : _noColour).substring(1), radix: 16);
   }
 
-  static int colourOf(Participant person) => 0xff000000 | _colourOf(person);
+  static Color colourOf(Participant person) => Color(0xff000000 | _colourOf(person));
 
   /// Picks a colour nobody else has. If two people pick the same one, the higher identity moves.
   void _pickColour() {
@@ -134,7 +293,6 @@ class Meeting extends ChangeNotifier {
     for (final p in others) {
       log?.call({'event': 'person', 'name': p.name, 'colour': _colourOf(p)});
     }
-    notifyListeners();
   }
 
   /// Everyone in the call can read these.
@@ -182,11 +340,10 @@ class Meeting extends ChangeNotifier {
     }
   });
 
-  /// What the viewers can download, in megabits per second. This app does not show the screens of
-  /// others yet, so its users do not count.
+  /// What the viewers can download, in megabits per second.
   List<double?> get _speeds => [
     for (final p in _room.remoteParticipants.values)
-      if (p.attributes['app'] == null) double.tryParse(p.attributes['speed'] ?? '')?.clamp(0, 50),
+      double.tryParse(p.attributes['speed'] ?? '')?.clamp(0, 50),
   ];
 
   /// Sends less if a viewer turns out to be slower. Sends more only once the last one has measured
@@ -238,13 +395,47 @@ class Meeting extends ChangeNotifier {
     }
   });
 
-  Future<void> toggleMic() => _whileBusy(() async {
+  Future<void> toggleMic() async {
     try {
       await _me?.setMicrophoneEnabled(!micOn);
-    } on Exception {
-      throw const RazaException('Could not start your microphone.');
+    } catch (error) {
+      log?.call({'event': 'mic-problem', 'error': '$error'});
+      notice.value =
+          'Could not start your microphone. Is it plugged in, and not used by another app?';
     }
-  });
+    _changed();
+  }
+
+  Future<void> toggleCamera() async {
+    try {
+      await _me?.setCameraEnabled(
+        !cameraOn,
+        cameraCaptureOptions: CameraCaptureOptions(deviceId: _cameraId.isEmpty ? null : _cameraId),
+      );
+      log?.call({'event': 'camera', 'on': cameraOn});
+    } catch (error) {
+      log?.call({'event': 'camera-problem', 'error': '$error'});
+      notice.value = 'Could not start your camera. Is it plugged in, and not used by another app?';
+    }
+    _changed();
+  }
+
+  Future<void> chooseMic(String id) async {
+    for (final device in await Hardware.instance.audioInputs()) {
+      if (device.deviceId == id) await _room.setAudioInputDevice(device);
+    }
+  }
+
+  Future<void> chooseCamera(String id) async {
+    _cameraId = id;
+    final camera = _me?.getTrackPublicationBySource(TrackSource.camera);
+    if (camera == null) return;
+    // Starting it again uses the chosen one.
+    final wasOn = !camera.muted;
+    await _me?.removePublishedTrack(camera.sid);
+    if (wasOn) await toggleCamera();
+    _changed();
+  }
 
   Future<void> _whileBusy(Future<void> Function() action) async {
     if (_busy) return;
@@ -264,8 +455,12 @@ class Meeting extends ChangeNotifier {
   }
 
   Future<void> close() async {
+    _speedTimer?.cancel();
+    await _pointings.close();
     await _events.dispose();
     await _room.dispose();
+    chat.dispose();
+    notice.dispose();
     dispose();
   }
 }

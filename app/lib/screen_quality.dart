@@ -18,8 +18,8 @@ VideoPublishOptions screenQuality(int bitrate) => VideoPublishOptions(
   screenShareEncoding: VideoEncoding(maxFramerate: 15, maxBitrate: bitrate),
 );
 
-/// Bits per second for the shared screen. [speeds] are what the viewers' browsers measured, in
-/// megabits per second (src/connection.ts), or null for someone who has not measured yet. [now] is
+/// Bits per second for the shared screen. [speeds] are what the viewers measured, in megabits
+/// per second (connection.dart), or null for someone who has not measured yet. [now] is
 /// what is being sent already: it was in the way of the measurement, though a still screen sends less.
 int screenBitrate(Iterable<double?> speeds, {int now = 0}) {
   if (speeds.isEmpty) return _best;

@@ -1,10 +1,19 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_client/livekit_client.dart' show ConnectionQuality;
+import 'package:material_ui/material_ui.dart';
 import 'package:raza/api.dart';
+import 'package:raza/call.dart';
+import 'package:raza/chat.dart';
+import 'package:raza/connection.dart';
 import 'package:raza/main.dart';
 import 'package:raza/pointing.dart';
 import 'package:raza/screen_quality.dart';
+import 'package:raza/shared_screen.dart';
+import 'package:raza/theme.dart';
+import 'package:raza/updates.dart';
 
 void main() {
   final id = 'a1' * 20;
@@ -55,10 +64,104 @@ void main() {
     expect(Pointing.read([0xff, 0xfe]), isNull);
   });
 
-  testWidgets('asks for a whole link', (tester) async {
+  test('writes cursor messages the website can read', () {
+    expect(
+      utf8.decode(const Pointing(PointingType.ping, 0.5, 1).write()),
+      '{"type":"ping","x":0.5,"y":1.0}',
+    );
+    expect(utf8.decode(const Pointing(PointingType.leave).write()), '{"type":"leave"}');
+  });
+
+  test('reads where the cursors are in the video already', () {
+    expect(overlayOf('0,0,1,1'), const Rect.fromLTWH(0, 0, 1, 1));
+    expect(overlayOf('0.1,0.2,0.5,0.5'), const Rect.fromLTWH(0.1, 0.2, 0.5, 0.5));
+    for (final none in [null, '', 'off', '1,2,3', '0,0,1,x', '0,0,1,Infinity']) {
+      expect(overlayOf(none), isNull, reason: none);
+    }
+  });
+
+  test('works out the speed of a download', () {
+    // 1 MB in 1 s, steady: 8 Mbps.
+    final steady = [for (var i = 1; i <= 100; i++) (micros: i * 10000, bytes: i * 10000)];
+    expect(speedOf(steady, 1000000), closeTo(8, 0.01));
+    expect(speedOf([], 1000000), isNull);
+    expect(speedOf([(micros: 5, bytes: 500000)], 500000), 50); // too fast to tell
+    expect(speedOf([(micros: 5, bytes: 100000)], 500000), isNull); // cut off
+  });
+
+  test('shows the same signal as the website', () {
+    expect(connectionOf(ConnectionQuality.unknown, null), isNull);
+    expect(connectionOf(ConnectionQuality.excellent, '50.0'), (
+      strength: Strength.strong,
+      speed: '50+ Mbps',
+    ));
+    expect(connectionOf(ConnectionQuality.excellent, '3.24'), (
+      strength: Strength.normal,
+      speed: '3.2 Mbps',
+    ));
+    expect(connectionOf(ConnectionQuality.poor, '20'), (strength: Strength.weak, speed: '20 Mbps'));
+    expect(connectionOf(ConnectionQuality.good, 'rubbish'), (
+      strength: Strength.normal,
+      speed: null,
+    ));
+  });
+
+  test('updates only to a newer version', () {
+    expect(isNewer('0.2.10', '0.2.9'), isTrue);
+    expect(isNewer('1.0.0', '0.9.9'), isTrue);
+    for (final (a, b) in [('0.2.9', '0.2.9'), ('0.2.8', '0.2.9'), ('x', '0.2.9'), ('1', '0.2.9')]) {
+      expect(isNewer(a, b), isFalse, reason: '$a, $b');
+    }
+  });
+
+  test('shows how long the meeting takes', () {
+    expect(durationText(const Duration(seconds: 65)), '01:05');
+    expect(durationText(const Duration(hours: 1, minutes: 2, seconds: 3)), '1:02:03');
+  });
+
+  testWidgets('asks for a whole link, then for a name', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 740));
     await tester.pumpWidget(const RazaApp());
-    await tester.tap(find.text('Join meeting'));
+    await tester.tap(find.text('Join'));
     await tester.pump();
     expect(find.textContaining('Paste a whole Raza meeting link'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'https://raza.huzaifakhan.com/m/$id');
+    await tester.tap(find.text('Join'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ready to join?'), findsOneWidget);
+    expect(find.text('Camera is off'), findsOneWidget);
+  });
+
+  testWidgets('shows messages in the chat', (tester) async {
+    final sent = <String>[];
+    final chat = Chat(send: (text) async => sent.add(text));
+    void receive(String text) =>
+        chat.add(from: 'b', name: 'Bina', colour: Colors.green, mine: false, text: text);
+    receive('See https://example.com.');
+    expect((chat.unread, chat.peek?.text), (1, 'See https://example.com.'));
+    chat.open = true;
+    expect((chat.unread, chat.peek), (0, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: razaTheme,
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: chat,
+            builder: (_, _) => ChatPanel(chat: chat),
+          ),
+        ),
+      ),
+    );
+    receive('Second');
+    await tester.pump();
+    expect(find.text('Bina'), findsOneWidget); // only once for both
+    expect(find.text('Second'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), ' Hello ');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(sent, ['Hello']);
+    expect(chat.draft.text, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    chat.dispose();
   });
 }

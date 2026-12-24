@@ -1,7 +1,7 @@
 name: Windows app
 
-# Builds and tests the app. It has no secrets and publishes nothing: the result is a download on the
-# run's page.
+# Builds and tests the app, without any secrets. From main, a build that passes the tests becomes a
+# release: people download raza-setup.exe there, and installed apps update themselves from it.
 on:
   push:
     branches: [main, main-r4ddk2]
@@ -54,10 +54,31 @@ jobs:
       - name: Build
         working-directory: app
         run: |
-          flutter build windows --release
+          version=0.2.$GITHUB_RUN_NUMBER
+          flutter build windows --release --build-name "$version" --dart-define "RAZA_VERSION=$version"
           # Windows does not have these by itself.
           redist=$(ls -d "/c/Program Files/Microsoft Visual Studio/"*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | sort -V | tail -1)
           cp "$redist"/{msvcp140,vcruntime140,vcruntime140_1}.dll build/windows/x64/runner/Release/
+
+      - name: Make the installer
+        env:
+          MSYS_NO_PATHCONV: 1 # keeps /D as it is
+        run: |
+          iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -f "$iscc" ] || choco install innosetup --yes --no-progress
+          version=0.2.$GITHUB_RUN_NUMBER
+          "$iscc" /Qp "/DVersion=$version" app/windows/installer.iss
+          mkdir release
+          mv app/build/raza-setup.exe release/
+          hash=$(sha256sum release/raza-setup.exe | cut -d' ' -f1)
+          echo "{\"version\":\"$version\",\"sha256\":\"$hash\"}" > release/update.json
+          cat release/update.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: raza-setup
+          path: release
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -76,6 +97,15 @@ jobs:
         include:
           - name: call
             run: node app/e2e/windows.cjs app-build/raza.exe livekit/livekit-server.exe
+          - name: features
+            run: |
+              # A camera, because this machine has none. It shows a still picture while OBS is closed.
+              curl -fsSL -o obs.zip https://github.com/obsproject/obs-studio/releases/download/31.0.3/OBS-Studio-31.0.3-Windows.zip
+              echo "b7086a6b6162d5122eedf7773e96c723e455ad1a931b59d1097f020ee7ff145e  obs.zip" | sha256sum -c
+              7z x -y -bso0 obs.zip -oobs "data/obs-plugins/win-dshow/*"
+              powershell -c "Start-Process regsvr32 -Wait -ArgumentList '/s', (Resolve-Path obs/data/obs-plugins/win-dshow/obs-virtualcam-module64.dll)"
+              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
+              node app/e2e/features.cjs setup/raza-setup.exe livekit/livekit-server.exe
           - name: speed
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
@@ -95,6 +125,11 @@ jobs:
           name: raza-windows-test
           path: app-build
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: raza-setup
+          path: setup
+
       - name: Prepare
         run: |
           curl -fsSL -o livekit.zip "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_windows_amd64.zip"
@@ -112,5 +147,27 @@ jobs:
         if: always()
         with:
           name: test-pictures-${{ matrix.name }}
-          path: viewer-*.png
+          path: viewer-*.*
           if-no-files-found: ignore
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: raza-setup
+          path: release
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version release/update.json)
+          gh release create "v$version" release/raza-setup.exe release/update.json \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Raza for Windows $version" \
+            --notes "Download and open raza-setup.exe. Windows may warn that the publisher is unknown, because the app is not signed: choose More info, then Run anyway."
