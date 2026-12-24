@@ -13,7 +13,8 @@ the current user, without administrator rights, and offers later versions by its
 - `lib/chat.dart`, `lib/connection.dart`, `lib/updates.dart`: chat, internet speed, updates.
 - `windows/runner/cursor_overlay.cpp`: the cursors on your own screen. Each is a small window that lets
   clicks through and that Windows (10 version 2004 or newer) leaves out of the shared video.
-- `windows/installer.iss`: the installer.
+- `windows/installer.iss`: the installer. `windows/store/`: the Microsoft Store version
+  ([what to fill in there](../store/WINDOWS.md)).
 - `e2e/`: real calls between the app and the website, run by GitHub Actions: `windows.cjs` for sharing,
   `features.cjs` for everything else, `speed.cjs` for how smooth the shared screen is.
 

@@ -54,7 +54,7 @@ jobs:
       - name: Build
         working-directory: app
         run: |
-          version=0.2.$GITHUB_RUN_NUMBER
+          version=1.0.$GITHUB_RUN_NUMBER
           flutter build windows --release --build-name "$version" --dart-define "RAZA_VERSION=$version"
           # Windows does not have these by itself.
           redist=$(ls -d "/c/Program Files/Microsoft Visual Studio/"*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | sort -V | tail -1)
@@ -66,7 +66,7 @@ jobs:
         run: |
           iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           [ -f "$iscc" ] || choco install innosetup --yes --no-progress
-          version=0.2.$GITHUB_RUN_NUMBER
+          version=1.0.$GITHUB_RUN_NUMBER
           "$iscc" /Qp "/DVersion=$version" app/windows/installer.iss
           mkdir release
           mv app/build/raza-setup.exe release/
@@ -76,7 +76,7 @@ jobs:
 
       - name: Make the Microsoft Store version
         run: |
-          # The Store wants a version that starts with at least 1 and ends with 0.
+          # The Store needs a fourth number, always 0.
           bash app/windows/store/pack.sh "1.0.$GITHUB_RUN_NUMBER.0" release/raza-store.msix
           ls -l release
 

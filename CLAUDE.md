@@ -37,6 +37,7 @@ See README.md for commands and layout.
 - It sends one copy of the screen, no faster than the slowest viewer's shared speed: two copies often started badly on Windows (`screen_quality.dart`). If WebRTC's first guess of the upload speed is too low, the app has it measured again (`upload_speed.dart`)
 - It has what the website has: same look, camera, chat, watching and pointing at others' screens, full screen, invites, new meetings, speed and duration
 - GitHub Actions builds it and tests real calls on Windows (`windows.yml`). From main it then publishes a GitHub release with the installer (Inno Setup, no administrator rights). Installed apps download newer releases and install them when the person agrees. It is unsigned. The website's home page links to the installer, except on phones
+- The same release has `raza-store.msix` for the Microsoft Store (`app/windows/store`, `store/WINDOWS.md`). The Store signs and updates that one
 
 Not in version 1: recording, transcripts, calendar, remote control, desktop or mobile apps.
 
