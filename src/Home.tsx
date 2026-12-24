@@ -11,6 +11,7 @@ export default function Home() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [downloaded, setDownloaded] = useState(false)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -25,8 +26,20 @@ export default function Home() {
     }
   }
 
+  const windowsApp = (
+    <div className="windows-app">
+      <a className="button" href={WINDOWS_APP} onClick={() => setDownloaded(true)}>
+        <Icon path={mdiMicrosoftWindows} />
+        Download for Windows
+      </a>
+      {downloaded && (
+        <p className="small" role="status">If Windows warns you, choose “More info”, then “Run anyway”.</p>
+      )}
+    </div>
+  )
+
   return (
-    <Page>
+    <Page corner={windowsApp}>
       <p className="badge">Team meetings</p>
       <h1 className="headline">
         Meet, share and point at things <em>together</em>
@@ -47,13 +60,6 @@ export default function Home() {
         <button className="primary" disabled={busy}>{busy ? 'Creating…' : 'New meeting'}</button>
         <p className="muted small">Joining someone else’s meeting? Just open the link they sent you.</p>
       </form>
-      <div className="windows-app">
-        <a className="button" href={WINDOWS_APP}>
-          <Icon path={mdiMicrosoftWindows} />
-          Download for Windows
-        </a>
-        <p className="muted small">If Windows warns you, choose “More info”, then “Run anyway”.</p>
-      </div>
     </Page>
   )
 }

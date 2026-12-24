@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
-/** The frame around every screen outside a call: logo, warm glow and centred content. */
-export default function Page({ children }: { children: ReactNode }) {
+/** The frame around every screen outside a call: logo, warm glow and centred content. `corner` is at the top right. */
+export default function Page({ children, corner }: { children: ReactNode; corner?: ReactNode }) {
   return (
     <div className="page">
       <header className="brand">
@@ -11,6 +11,7 @@ export default function Page({ children }: { children: ReactNode }) {
           </svg>
           Raza <span lang="ps" dir="rtl">راځه</span>
         </a>
+        {corner}
       </header>
       <main>{children}</main>
     </div>

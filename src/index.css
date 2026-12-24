@@ -117,8 +117,8 @@ button.round.leave { width: 4.5rem; background: #dc362e; }
     radial-gradient(34rem 24rem at 58% 66%, #f25d0d3d, transparent),
     radial-gradient(34rem 26rem at 41% 40%, #7e3af233, transparent);
 }
-.brand { padding: 1.25rem 1.5rem; }
-.brand a {
+.brand { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.25rem 1.5rem; }
+.brand > a {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -127,8 +127,8 @@ button.round.leave { width: 4.5rem; background: #dc362e; }
   font-weight: 600;
   text-decoration: none;
 }
-.brand svg { width: 1.75rem; height: 1.75rem; color: var(--accent-light); }
-.brand span { color: var(--muted); font-weight: 400; }
+.brand > a svg { width: 1.75rem; height: 1.75rem; color: var(--accent-light); }
+.brand > a span { color: var(--muted); font-weight: 400; }
 .page main {
   flex: 1;
   display: flex;
@@ -168,7 +168,19 @@ button.round.leave { width: 4.5rem; background: #dc362e; }
 }
 .headline em { color: var(--accent-light); font-style: normal; }
 .lead { max-width: 34rem; color: #b8b8b8; line-height: 1.5; text-align: center; text-wrap: balance; }
-.windows-app { display: grid; justify-items: center; gap: 0.6rem; text-align: center; }
+.windows-app { position: relative; }
+.windows-app .button { padding: 0.6rem 1.1rem; font-size: 0.95rem; white-space: nowrap; }
+.windows-app p {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: 15rem;
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  background: var(--panel);
+  color: var(--soft);
+}
 /* Phones and tablets cannot run it. */
 @media (hover: none) and (pointer: coarse) { .windows-app { display: none; } }
 .card {
