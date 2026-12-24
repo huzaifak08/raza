@@ -109,6 +109,8 @@ jobs:
               node app/e2e/features.cjs setup/raza-setup.exe livekit/livekit-server.exe
           - name: speed
             run: |
+          - name: speed2
+            run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
               node app/e2e/speed.cjs app-build/raza.exe livekit/livekit-server.exe
     steps:
