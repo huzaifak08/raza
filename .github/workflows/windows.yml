@@ -103,7 +103,7 @@ jobs:
               curl -fsSL -o obs.zip https://github.com/obsproject/obs-studio/releases/download/31.0.3/OBS-Studio-31.0.3-Windows.zip
               echo "b7086a6b6162d5122eedf7773e96c723e455ad1a931b59d1097f020ee7ff145e  obs.zip" | sha256sum -c
               7z x -y -bso0 obs.zip -oobs "data/obs-plugins/win-dshow/*"
-              powershell -c "Start-Process regsvr32 -Wait -ArgumentList '/s', (Resolve-Path obs/data/obs-plugins/win-dshow/obs-virtualcam-module64.dll)"
+              powershell -c "(Start-Process regsvr32 -Wait -PassThru -ArgumentList '/s', (Resolve-Path obs/data/obs-plugins/win-dshow/obs-virtualcam-module64.dll).Path).ExitCode; Get-ChildItem 'Registry::HKEY_CLASSES_ROOT\CLSID\{860BB310-5D01-11d0-BD3B-00A0C911CE86}\Instance' | ForEach-Object { \$_.GetValue('FriendlyName') }"
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
               node app/e2e/features.cjs setup/raza-setup.exe livekit/livekit-server.exe
           - name: speed

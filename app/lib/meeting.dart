@@ -414,7 +414,11 @@ class Meeting extends ChangeNotifier {
       );
       log?.call({'event': 'camera', 'on': cameraOn});
     } catch (error) {
-      log?.call({'event': 'camera-problem', 'error': '$error'});
+      log?.call({
+        'event': 'camera-problem',
+        'error': '$error',
+        if (log != null) 'cameras': '${await Hardware.instance.videoInputs()}',
+      });
       notice.value = 'Could not start your camera. Is it plugged in, and not used by another app?';
     }
     _changed();
