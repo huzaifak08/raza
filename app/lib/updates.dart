@@ -7,6 +7,10 @@ import 'package:http/http.dart' as http;
 
 /// Set when GitHub Actions builds the app. Without it there are no updates.
 const version = String.fromEnvironment('RAZA_VERSION');
+
+/// The Microsoft Store version (windows/store) has its manifest next to the app. The Store updates it.
+final _fromStore = File('${File(Platform.resolvedExecutable).parent.path}/AppxManifest.xml')
+    .existsSync();
 const _releases = 'https://github.com/huzaifak08/raza/releases';
 
 /// Downloads the newest version in the background, from this project's releases on GitHub
@@ -17,7 +21,7 @@ class Updates extends ChangeNotifier {
   bool get ready => _installer != null;
 
   Future<void> check() async {
-    if (version.isEmpty || !Platform.isWindows || _busy || ready) return;
+    if (version.isEmpty || !Platform.isWindows || _fromStore || _busy || ready) return;
     _busy = true;
     try {
       final response = await http

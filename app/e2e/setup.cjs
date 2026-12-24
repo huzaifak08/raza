@@ -9,7 +9,8 @@ const path = require('node:path')
 const WEB = 'http://localhost:8088'
 const PASSWORD = 'only for this test'
 const SECRET = 'x'.repeat(40)
-const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'raza-'))
+// Not in AppData if possible: Windows keeps what the Store version writes there apart.
+const folder = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), 'raza-'))
 const started = []
 const start = (file, args) => {
   const child = spawn(file, args, { stdio: ['ignore', 'inherit', 'inherit'] })

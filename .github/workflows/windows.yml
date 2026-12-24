@@ -74,6 +74,12 @@ jobs:
           echo "{\"version\":\"$version\",\"sha256\":\"$hash\"}" > release/update.json
           cat release/update.json
 
+      - name: Make the Microsoft Store version
+        run: |
+          # The Store wants a version that starts with at least 1 and ends with 0.
+          bash app/windows/store/pack.sh "1.0.$GITHUB_RUN_NUMBER.0" release/raza-store.msix
+          ls -l release
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: raza-setup
@@ -98,15 +104,19 @@ jobs:
           - name: call
             run: node app/e2e/windows.cjs app-build/raza.exe livekit/livekit-server.exe
           - name: features
+            camera: true
+            run: node app/e2e/features.cjs setup/raza-setup.exe livekit/livekit-server.exe
+          - name: store
+            camera: true
+            # Windows only installs signed packages, so sign it as the Store would, for this machine.
             run: |
-              # A camera, because this machine has none. It shows a still picture while OBS is closed.
-              curl -fsSL -o obs.zip https://github.com/obsproject/obs-studio/releases/download/31.0.3/OBS-Studio-31.0.3-Windows.zip
-              echo "b7086a6b6162d5122eedf7773e96c723e455ad1a931b59d1097f020ee7ff145e  obs.zip" | sha256sum -c
-              7z x -y -bso0 obs.zip -oobs "data/obs-plugins/win-dshow/*"
-              powershell -c "Start-Process regsvr32 -Wait -ArgumentList '/s', (Resolve-Path obs/data/obs-plugins/win-dshow/obs-virtualcam-module64.dll).Path"
-              echo -n 1280x720x333333 > "$APPDATA/obs-virtualcam.txt" # without a size it offers no formats
-              powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
-              node app/e2e/features.cjs setup/raza-setup.exe livekit/livekit-server.exe
+              powershell -File app/e2e/sign.ps1 setup/raza-store.msix
+              node app/e2e/features.cjs setup/raza-store.msix livekit/livekit-server.exe
+          - name: wack
+            run: |
+              powershell -File app/e2e/sign.ps1 setup/raza-store.msix
+              MSYS_NO_PATHCONV=1 timeout 700 "/c/Program Files (x86)/Windows Kits/10/App Certification Kit/appcert.exe" test -appxpackagepath "$(cygpath -w "$PWD/setup/raza-store.msix")" -reportoutputpath "$(cygpath -w "$PWD/wack.xml")" || echo "exit $?"
+              powershell -c "[xml]\$r = Get-Content wack.xml; 'OVERALL ' + \$r.REPORT.OVERALL_RESULT; \$r.SelectNodes('//TEST') | ForEach-Object { 'WACK ' + \$_.RESULT.InnerText + ' | ' + \$_.NAME + ' | ' + (\$_.MESSAGES.MESSAGE.TEXT -join ' / ') }"
           - name: speed
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
@@ -141,6 +151,17 @@ jobs:
           npm install --no-save playwright
           npx playwright install chromium > /dev/null
 
+      - name: Prepare the camera
+        if: matrix.camera
+        run: |
+          # A camera, because this machine has none. It shows a still picture while OBS is closed.
+          curl -fsSL -o obs.zip https://github.com/obsproject/obs-studio/releases/download/31.0.3/OBS-Studio-31.0.3-Windows.zip
+          echo "b7086a6b6162d5122eedf7773e96c723e455ad1a931b59d1097f020ee7ff145e  obs.zip" | sha256sum -c
+          7z x -y -bso0 obs.zip -oobs "data/obs-plugins/win-dshow/*"
+          powershell -c "Start-Process regsvr32 -Wait -ArgumentList '/s', (Resolve-Path obs/data/obs-plugins/win-dshow/obs-virtualcam-module64.dll).Path"
+          echo -n 1280x720x333333 > "$APPDATA/obs-virtualcam.txt" # without a size it offers no formats
+          powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
+
       - name: Test ${{ matrix.name }}
         run: ${{ matrix.run }}
 
@@ -169,6 +190,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(jq -r .version release/update.json)
-          gh release create "v$version" release/raza-setup.exe release/update.json \
+          gh release create "v$version" release/raza-setup.exe release/update.json release/raza-store.msix \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Raza for Windows $version" \
-            --notes "Download and open raza-setup.exe. Windows may warn that the publisher is unknown, because the app is not signed: choose More info, then Run anyway."
+            --notes "Download and open raza-setup.exe. Windows may warn that the publisher is unknown, because the app is not signed: choose More info, then Run anyway. raza-store.msix is only for the Microsoft Store."

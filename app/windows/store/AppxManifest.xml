@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Microsoft Store version (pack.sh). The Store signs it and installs updates. Name, publisher and
+     display names are fixed in Partner Center, under Product identity. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+  <Identity
+    Name="huzaifak08.RazaMeet"
+    Publisher="CN=49E03A56-04E9-4ACD-80CF-CA751CB5F272"
+    Version="VERSION"
+    ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Raza Meet</DisplayName>
+    <PublisherDisplayName>huzaifak08</PublisherDisplayName>
+    <Logo>assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <!-- The oldest Windows that can leave the cursors out of the shared video. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="Raza" Executable="raza.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Raza Meet"
+        Description="Team meetings with everyone's cursor on the shared screen"
+        BackgroundColor="#0d0c13"
+        Square150x150Logo="assets\Square150x150Logo.png"
+        Square44x44Logo="assets\Square44x44Logo.png" />
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="microphone" />
+    <DeviceCapability Name="webcam" />
+  </Capabilities>
+</Package>

@@ -1,6 +1,6 @@
 // The app as a member of a call, on Windows: installs it, then checks the camera, watching someone's
 // screen, pointing at it with the real mouse, full screen, chat, and updating over a running app.
-// Usage: node app/e2e/features.cjs <raza-setup.exe> <livekit-server.exe>, from the repository root, with
+// Usage: node app/e2e/features.cjs <raza-setup.exe or signed raza-store.msix> <livekit-server.exe>, from the repository root, with
 // `dist` built, Playwright installed and OBS's virtual camera registered.
 const { execFileSync, execSync } = require('node:child_process')
 const assert = require('node:assert')
@@ -10,7 +10,8 @@ const { chromium } = require('playwright')
 const { sleep, until, startServers, test, createMeeting, joinOnWebsite, startApp } = require('./setup.cjs')
 
 const [, , setup, livekit] = process.argv
-const app = path.join(process.env.LOCALAPPDATA, 'Programs', 'Raza', 'raza.exe')
+const fromStore = setup.endsWith('.msix')
+let app = path.join(process.env.LOCALAPPDATA, 'Programs', 'Raza', 'raza.exe')
 const ok = (text) => console.log(`ok   ${text}`)
 
 const powershell = (script) =>
@@ -53,18 +54,38 @@ const keys = (text) =>
   powershell(`[void][W.U]::SetForegroundWindow($w); Start-Sleep -Milliseconds 150; [System.Windows.Forms.SendKeys]::SendWait('${text}')`)
 const running = () => execSync('tasklist /FI "IMAGENAME eq raza.exe"').toString().includes('raza.exe')
 
-test(async () => {
+/** Installs the installer's version, then updates it: installs over the app while it runs. */
+async function installAndUpdate() {
   execFileSync(setup, ['/SILENT'])
   assert(fs.existsSync(app))
   await until('the installer opens the app', running)
   await sleep(4000)
   picture('home')
-  // An update: installs over the app while it runs, and opens the new one.
   execFileSync(setup, ['/SILENT'])
   await until('it opens again', running)
   ok('installs, updates and opens')
   await sleep(2000)
   execSync('taskkill /F /IM raza.exe')
+}
+
+/** Installs the Store's version and opens it as the Start menu does. */
+async function installStoreVersion() {
+  const [folder, family] = powershell(`
+    Add-AppxPackage '${path.resolve(setup)}' -ErrorAction Stop
+    $p = Get-AppxPackage huzaifak08.RazaMeet; $p.InstallLocation; $p.PackageFamilyName`).split(/\r?\n/)
+  app = path.join(folder, 'raza.exe')
+  powershell(`Start-Process 'shell:AppsFolder\\${family}!Raza'`)
+  await until('it opens', running)
+  await sleep(4000)
+  picture('home')
+  const apps = execSync('tasklist /APPS').toString()
+  assert(/raza\.exe.*huzaifak08/i.test(apps), apps)
+  ok('installs and opens as a Store app')
+  execSync('taskkill /F /IM raza.exe')
+}
+
+test(async () => {
+  await (fromStore ? installStoreVersion() : installAndUpdate())
 
   await startServers(livekit)
   const browser = await chromium.launch({
