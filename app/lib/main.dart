@@ -210,7 +210,7 @@ class _Out extends LogOutput {
   @override
   void output(OutputEvent event) {
     for (final line in event.lines) {
-      if (RegExp('captur|device|Failed|filter|graph|vcm', caseSensitive: false).hasMatch(line)) {
+      if (RegExp('_ds.cc|video_capture|vcm|sink_filter|media_stream', caseSensitive: false).hasMatch(line)) {
         options.log?.call({'event': 'webrtc', 'text': line.trim()});
       }
     }

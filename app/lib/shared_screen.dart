@@ -31,7 +31,7 @@ class SharedScreen extends StatefulWidget {
 class _SharedScreenState extends State<SharedScreen> {
   final _renderer = RTCVideoRenderer();
   bool _ready = false;
-  double _ratio = 16 / 9;
+  double? _ratio;
 
   @override
   void initState() {
@@ -64,7 +64,7 @@ class _SharedScreenState extends State<SharedScreen> {
   Widget build(BuildContext context) => Center(
     // The box has exactly the shape of the picture, so its edges are the picture's edges.
     child: AspectRatio(
-      aspectRatio: _ratio,
+      aspectRatio: _ratio ?? 16 / 9,
       child: Stack(
         fit: StackFit.expand,
         children: [
