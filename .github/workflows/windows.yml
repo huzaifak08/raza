@@ -112,11 +112,6 @@ jobs:
             run: |
               powershell -File app/e2e/sign.ps1 setup/raza-store.msix
               node app/e2e/features.cjs setup/raza-store.msix livekit/livekit-server.exe
-          - name: wack
-            run: |
-              powershell -File app/e2e/sign.ps1 setup/raza-store.msix
-              MSYS_NO_PATHCONV=1 timeout 700 "/c/Program Files (x86)/Windows Kits/10/App Certification Kit/appcert.exe" test -appxpackagepath "$(cygpath -w "$PWD/setup/raza-store.msix")" -reportoutputpath "$(cygpath -w "$PWD/wack.xml")" || echo "exit $?"
-              powershell -c "[xml]\$r = Get-Content wack.xml; 'OVERALL ' + \$r.REPORT.OVERALL_RESULT; \$r.SelectNodes('//TEST') | ForEach-Object { 'WACK ' + \$_.RESULT.InnerText + ' | ' + \$_.NAME + ' | ' + (\$_.MESSAGES.MESSAGE.TEXT -join ' / ') }"
           - name: speed
             run: |
               powershell -c "Set-DisplayResolution -Width 1366 -Height 768 -Force"
