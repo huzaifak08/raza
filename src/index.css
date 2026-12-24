@@ -37,7 +37,7 @@ video { display: block; width: 100%; height: 100%; }
 .error { color: #ffb58c; }
 
 button, input, select { font: inherit; color: inherit; }
-button {
+button, a.button {
   padding: 0.75rem 1.5rem;
   border: 0;
   border-radius: 2.25rem;
@@ -47,11 +47,12 @@ button {
   touch-action: manipulation;
   transition: background 0.3s, transform 0.3s;
 }
-@media (hover: hover) { button:hover:not(:disabled) { background: #ffffff30; } }
+@media (hover: hover) { button:hover:not(:disabled), a.button:hover { background: #ffffff30; } }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 @media (hover: hover) { button.primary:hover:not(:disabled) { background: var(--accent-light); transform: translateY(-1px); } }
 .icon { display: block; width: 1.5rem; height: 1.5rem; }
+a.button { display: inline-flex; align-items: center; gap: 0.6rem; color: inherit; text-decoration: none; }
 /* Call buttons, shaped like Google Meet's. */
 button.round {
   display: grid;
@@ -167,6 +168,9 @@ button.round.leave { width: 4.5rem; background: #dc362e; }
 }
 .headline em { color: var(--accent-light); font-style: normal; }
 .lead { max-width: 34rem; color: #b8b8b8; line-height: 1.5; text-align: center; text-wrap: balance; }
+.windows-app { display: grid; justify-items: center; gap: 0.6rem; text-align: center; }
+/* Phones and tablets cannot run it. */
+@media (hover: none) and (pointer: coarse) { .windows-app { display: none; } }
 .card {
   display: grid;
   gap: 1.1rem;

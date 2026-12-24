@@ -1,6 +1,11 @@
+import { mdiMicrosoftWindows } from '@mdi/js'
 import { useState, type FormEvent } from 'react'
 import { createMeeting, errorText } from './api.ts'
+import { Icon } from './IconButton.tsx'
 import Page from './Page.tsx'
+
+/** Always the newest installer (.github/workflows/windows.yml). */
+const WINDOWS_APP = 'https://github.com/huzaifak08/raza/releases/latest/download/raza-setup.exe'
 
 export default function Home() {
   const [password, setPassword] = useState('')
@@ -42,6 +47,13 @@ export default function Home() {
         <button className="primary" disabled={busy}>{busy ? 'Creating…' : 'New meeting'}</button>
         <p className="muted small">Joining someone else’s meeting? Just open the link they sent you.</p>
       </form>
+      <div className="windows-app">
+        <a className="button" href={WINDOWS_APP}>
+          <Icon path={mdiMicrosoftWindows} />
+          Download for Windows
+        </a>
+        <p className="muted small">If Windows warns you, choose “More info”, then “Run anyway”.</p>
+      </div>
     </Page>
   )
 }
