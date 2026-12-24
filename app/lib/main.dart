@@ -2,9 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_webrtc/flutter_webrtc.dart' show Helper;
-// ignore: depend_on_referenced_packages
-import 'package:logger/logger.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
@@ -117,12 +114,6 @@ class _RootState extends State<Root> {
 
   Future<void> _joinForTest() async {
     final options = widget.options;
-    if (options.camera) {
-      Helper.setLogger(
-        Logger(filter: _All(), printer: SimplePrinter(), output: _Out(options)),
-        'info',
-      );
-    }
     await _join((
       name: options.name ?? 'Test',
       mic: false,
@@ -196,23 +187,5 @@ class _RootState extends State<Root> {
       return Home(updates: _updates, onMeeting: (link) => setState(() => _link = link));
     }
     return PreJoin(settings: _settings, onJoin: _join, onHome: _goHome);
-  }
-}
-
-class _All extends LogFilter {
-  @override
-  bool shouldLog(LogEvent event) => true;
-}
-
-class _Out extends LogOutput {
-  _Out(this.options);
-  final Options options;
-  @override
-  void output(OutputEvent event) {
-    for (final line in event.lines) {
-      if (RegExp('_ds.cc|video_capture|vcm|sink_filter|media_stream', caseSensitive: false).hasMatch(line)) {
-        options.log?.call({'event': 'webrtc', 'text': line.trim()});
-      }
-    }
   }
 }

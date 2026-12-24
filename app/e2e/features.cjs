@@ -96,31 +96,25 @@ test(async () => {
   const { child, events } = await startApp(app, link, ['--camera'])
   try {
     const camera = await until('the camera starts or fails', () => events().find((e) => /^camera/.test(e.event)))
-    if (camera.on) {
-      await bina.waitForFunction(() => {
-        const tile = [...document.querySelectorAll('.tile')].find((t) => t.innerText.includes('App'))
-        return tile?.querySelector('video')?.videoWidth > 0
-      })
-      ok('the website shows the app’s camera')
-    } else {
-      // Says so at the end, after everything else was tried.
-      console.log(JSON.stringify(camera))
-      console.log(events().filter((e) => e.event === 'webrtc').slice(0, 60).map((e) => 'webrtc ' + e.text).join('\n'))
-    }
+    assert(camera.on, JSON.stringify(camera))
+    await bina.waitForFunction(() => {
+      const tile = [...document.querySelectorAll('.tile')].find((t) => t.innerText.includes('App'))
+      return tile?.querySelector('video')?.videoWidth > 0
+    })
+    ok('the website shows the app’s camera')
     await bina.getByRole('button', { name: 'Turn camera on' }).click()
     await sleep(3000)
     picture('camera')
+    await bina.screenshot({ path: 'viewer-camera-website.png' })
 
     await bina.getByRole('button', { name: 'Chat' }).click()
     await bina.getByLabel('Message', { exact: true }).fill('Hello from the website')
     await bina.keyboard.press('Enter')
     await until('the message arrives', () => events().find((e) => e.event === 'chat'))
     let at = place()
-    console.log('the window is at', JSON.stringify(at))
     const [middle, buttons] = [(at.left + at.right) / 2, at.bottom - 56]
     click(middle + 152, buttons) // the chat button
     await sleep(1000)
-    picture('chat-open')
     keys('Hi from the app{ENTER}')
     await bina.locator('.message', { hasText: 'Hi from the app' }).waitFor()
     picture('chat')
