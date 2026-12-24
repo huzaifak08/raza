@@ -21,6 +21,7 @@ const g = c.getContext('2d')
   const now = Date.now(), w = innerWidth / ${BITS}
   for (let i = 0; i < ${BITS}; i++) { g.fillStyle = (now >> i) & 1 ? '#fff' : '#000'; g.fillRect(i * w, 0, w + 1, 48) }
   if (!window.still) t.style.transform = 'translateY(' + (-(now / 4) % 600) + 'px)'
+  window.drawn = (window.drawn || 0) + 1
   requestAnimationFrame(draw)
 })()</script>`
 
@@ -76,7 +77,7 @@ test(async () => {
   await moving.goto(`data:text/html;charset=utf-8,${encodeURIComponent(MOVING)}`)
 
   // Several times, because a share can start badly now and then.
-  for (const who of ['one core shared', 'one core own', 'one core shared', 'one core own', 'one core shared', 'one core own', 'one core shared', 'one core own']) {
+  for (const who of ['app 1', 'app 2', 'app 3', 'app 4', 'app 5', 'app 6', 'app 7', 'app 8']) {
     const link = await createMeeting()
     const viewer = await (await browser.newContext({ viewport: { width: 1920, height: 1200 } })).newPage()
     await joinOnWebsite(viewer, link, 'Bina')
@@ -100,6 +101,7 @@ test(async () => {
         }
         sharer = {
           stop: () => {
+            for (const e of started.events().filter((e) => e.event === 'stats')) console.log(`\nstats ${who} ${JSON.stringify(e)}`)
             const sent = started.events().filter((e) => 'bitrate' in e)
             console.log(`\nspeed ${who} sent up to`, sent.map((e) => `${e.bitrate / 1e6} Mbps ${e.done ?? ''}`).join(', '))
             started.child.kill()
@@ -118,7 +120,9 @@ test(async () => {
       const height = await moving.evaluate(() => innerHeight)
       const used = () => Number(execFileSync('powershell', ['-NoProfile', '-c', `(Get-Process -Id ${pid}).CPU`]).toString())
       const [cpu, at] = [used(), Date.now()]
+      const drawn = await moving.evaluate(() => window.drawn)
       const [result, smallResult] = await Promise.all([watch(viewer, 9000, height), watch(small, 9000, height)])
+      console.log(`\nspeed ${who} page drew`, (((await moving.evaluate(() => window.drawn)) - drawn) / (Date.now() - at)) * 1000, 'per second')
       console.log(`\nspeed ${who} cpu ${(((used() - cpu) / (Date.now() - at)) * 1e5).toFixed(0)} % of ${os.cpus().length} cores`)
       console.log(`\nspeed ${who}, small window ${JSON.stringify(smallResult)}`)
       // Once nothing moves, how long until the picture has its full size again.
