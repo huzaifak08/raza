@@ -34,7 +34,7 @@ See README.md for commands and layout.
 - Flutter, so it can become a mobile app later. Windows only for now. The website stays as it is
 - Uses the website's API, cursor messages and attributes: app and website users share a call. Change both when one changes (`src/pointing.ts`, `src/media.ts`)
 - Cursors are native windows over the whole shared monitor, left out of the video (`cursor_overlay.cpp`). If Windows can't leave them out, the app sets `overlay` to the whole picture
-- It sends one copy of the screen, no faster than the slowest viewer's shared speed: two copies often started badly on Windows (`screen_quality.dart`)
+- It sends one copy of the screen, no faster than the slowest viewer's shared speed: two copies often started badly on Windows (`screen_quality.dart`). If WebRTC's first guess of the upload speed is too low, the app has it measured again (`upload_speed.dart`)
 - It has what the website has: same look, camera, chat, watching and pointing at others' screens, full screen, invites, new meetings, speed and duration
 - GitHub Actions builds it and tests real calls on Windows (`windows.yml`). From main it then publishes a GitHub release with the installer (Inno Setup, no administrator rights). Installed apps download newer releases and install them when the person agrees. It is unsigned
 
