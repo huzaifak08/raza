@@ -21,11 +21,10 @@ const powershell = (script) =>
       [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
       [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);
       [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr w);
-      [DllImport("user32.dll")] public static extern System.IntPtr FindWindow(string c, string t);
       [DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr w, out System.Drawing.Rectangle r);
     ' -ReferencedAssemblies System.Drawing
     [void][W.U]::SetProcessDPIAware()
-    $w = [W.U]::FindWindow($null, 'Raza')
+    $w = (Get-Process raza -ErrorAction SilentlyContinue | Select-Object -First 1).MainWindowHandle
     ${script}`]).toString().trim()
 
 /** The real screen, also printed into the log. */
@@ -106,6 +105,7 @@ test(async () => {
     } else {
       // Says so at the end, after everything else was tried.
       console.log(JSON.stringify(camera))
+      console.log(events().filter((e) => e.event === 'webrtc').slice(0, 60).map((e) => 'webrtc ' + e.text).join('\n'))
     }
     await bina.getByRole('button', { name: 'Turn camera on' }).click()
     await sleep(3000)
@@ -116,9 +116,11 @@ test(async () => {
     await bina.keyboard.press('Enter')
     await until('the message arrives', () => events().find((e) => e.event === 'chat'))
     let at = place()
+    console.log('the window is at', JSON.stringify(at))
     const [middle, buttons] = [(at.left + at.right) / 2, at.bottom - 56]
     click(middle + 152, buttons) // the chat button
     await sleep(1000)
+    picture('chat-open')
     keys('Hi from the app{ENTER}')
     await bina.locator('.message', { hasText: 'Hi from the app' }).waitFor()
     picture('chat')

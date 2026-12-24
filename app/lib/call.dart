@@ -41,6 +41,7 @@ class _CallViewState extends State<CallView> {
     _meeting.addListener(_onChange);
     _meeting.notice.addListener(_onNotice);
     HardwareKeyboard.instance.addHandler(_onKey);
+    _onNotice(); // the camera or microphone may have failed already
   }
 
   @override
