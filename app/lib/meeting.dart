@@ -12,7 +12,7 @@ import 'connection.dart';
 import 'cursors.dart';
 import 'pointing.dart';
 import 'screen_quality.dart';
-import 'start_speed.dart';
+import 'upload_speed.dart';
 import 'window.dart';
 
 /// Must stay the same as COLOURS in src/media.ts.
@@ -370,6 +370,7 @@ class Meeting extends ChangeNotifier {
       _sharingFor = Stopwatch()..start();
       await _adjust(first: true);
       Timer(_settled, _adjust);
+      unawaited(_checkUpload(_shared));
     } catch (error) {
       log?.call({'event': 'share-failed', 'error': '$error'});
       await track?.stop();
@@ -412,6 +413,23 @@ class Meeting extends ChangeNotifier {
     }
     final done = await sender.setParameters(parameters);
     log?.call({'event': 'bitrate', 'bitrate': _bitrate, 'done': done});
+  }
+
+  /// Has the upload speed measured again while WebRTC believes it is too low for the screen.
+  Future<void> _checkUpload(LocalTrackPublication? shared) async {
+    for (var i = 0; i < 5; i++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (shared == null || _shared != shared) return;
+      try {
+        final stats = await shared.track?.sender?.getStats() ?? const [];
+        final speeds = stats.map((s) => s.values['availableOutgoingBitrate']).whereType<num>();
+        if (speeds.isEmpty || speeds.first > _bitrate * 0.75) continue;
+        log?.call({'event': 'measure-upload', 'believed': speeds.first, 'needed': _bitrate});
+        await measureUploadAgain(_room);
+      } catch (error) {
+        log?.call({'event': 'measure-upload-failed', 'error': '$error'});
+      }
+    }
   }
 
   Future<void> stopSharing() => _whileBusy(() async {

@@ -11,7 +11,7 @@ import 'package:raza/connection.dart';
 import 'package:raza/main.dart';
 import 'package:raza/pointing.dart';
 import 'package:raza/screen_quality.dart';
-import 'package:raza/start_speed.dart';
+import 'package:raza/upload_speed.dart';
 import 'package:raza/shared_screen.dart';
 import 'package:raza/theme.dart';
 import 'package:raza/updates.dart';
@@ -166,23 +166,12 @@ void main() {
     chat.dispose();
   });
 
-  test('puts the start speed into an answer that lacks it', () {
-    const offer =
-        'm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 VP8/90000\r\n'
-        'a=fmtp:96 x-google-start-bitrate=1260\r\n';
-    const bare =
-        'm=audio 9 x 111\r\na=fmtp:111 useinbandfec=1\r\n'
-        'm=video 9 x 96\r\na=rtpmap:96 VP8/90000\r\na=sendrecv\r\n';
+  test('allows a higher speed for VP8 in an answer', () {
+    const start = 'm=video 9 UDP/TLS/RTP/SAVPF 96 98\r\na=rtpmap:96 VP8/90000\r\n';
+    const end = 'a=rtpmap:98 VP9/90000\r\na=fmtp:98 profile-id=0\r\n';
     expect(
-      withStartSpeed(bare, offer: offer),
-      bare.replaceFirst('90000\r\n', '90000\r\na=fmtp:96 x-google-start-bitrate=1260\r\n'),
+      withHighestSpeed('$start$end', 8000),
+      '${start}a=fmtp:96 x-google-max-bitrate=8000\r\n$end',
     );
-    const options = 'm=video 9 x 96\r\na=rtpmap:96 VP9/90000\r\na=fmtp:96 profile-id=0\r\n';
-    expect(
-      withStartSpeed(options, offer: offer),
-      options.replaceFirst('id=0', 'id=0;x-google-start-bitrate=1260'),
-    );
-    expect(withStartSpeed(bare, offer: bare), bare);
-    expect(withStartSpeed(offer, offer: offer), offer);
   });
 }

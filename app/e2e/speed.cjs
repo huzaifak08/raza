@@ -101,7 +101,7 @@ test(async () => {
         }
         sharer = {
           stop: () => {
-            for (const e of started.events().filter((e) => e.event === 'stats')) console.log(`\nstats ${who} ${JSON.stringify(e)}`)
+            for (const e of started.events().filter((e) => /stats|measure/.test(e.event))) console.log(`\nstats ${who} ${JSON.stringify(e)}`)
             const sent = started.events().filter((e) => 'bitrate' in e)
             console.log(`\nspeed ${who} sent up to`, sent.map((e) => `${e.bitrate / 1e6} Mbps ${e.done ?? ''}`).join(', '))
             started.child.kill()
