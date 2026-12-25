@@ -6,11 +6,14 @@ import Page from './Page.tsx'
 
 /** The Microsoft Store: signed, so Windows shows no warning, and it installs updates. */
 const WINDOWS_APP = 'https://apps.microsoft.com/detail/9P3VDC75N1V5'
+/** Needs no Store or Microsoft account, but is not signed (.github/workflows/windows.yml). */
+const INSTALLER = 'https://github.com/huzaifak08/raza/releases/latest/download/raza-setup.exe'
 
 export default function Home() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [downloaded, setDownloaded] = useState(false)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -31,6 +34,12 @@ export default function Home() {
         <Icon path={mdiMicrosoftWindows} />
         Download for Windows
       </a>
+      <a className="small" href={INSTALLER} onClick={() => setDownloaded(true)}>
+        Store not working? Download directly
+      </a>
+      {downloaded && (
+        <p className="small" role="status">If Windows warns you, choose “More info”, then “Run anyway”.</p>
+      )}
     </div>
   )
 
