@@ -21,7 +21,7 @@ See README.md for commands and layout.
 - Named, coloured cursors on the shared screen only, positioned relative to the video picture
 - Click to ping, cursors fade when idle, presenter can turn them off
 - Presenter sees cursors in the app tab or a floating preview, not over other apps
-- With the optional Chrome extension (`extension/`), cursors are drawn on the page itself when sharing a Chrome tab or Chrome window. They are then part of the video, so viewers' apps stop drawing them there (presenter attribute `overlay` holds that area)
+- With the optional Chrome extension (`extension/`), cursors are drawn on the page itself when sharing a Chrome tab or Chrome window. They are then part of the video, so viewers' apps stop drawing them there (presenter attribute `overlay` holds that area). It is in the Chrome Web Store, and new versions are uploaded there by hand; people who share without it get a link
 - People watching can show the shared screen in full screen, sideways on phones. iPhones only allow real full screen for plain videos, so there it fills the page and turns the picture itself (`useFullScreen.ts`)
 - Each name shows a signal icon (weak, normal, strong) and the person's download speed. Browsers do not reveal it, so everyone times a small download every minute (`connection.ts`)
 - The meeting's duration counts from when the first person joined and is the same for everyone (`Duration.tsx`)

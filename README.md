@@ -28,13 +28,13 @@ Only people who share need it. Viewers need nothing. It works when sharing a Chr
 Chrome window; when sharing another app or the whole screen, cursors stay in Raza's small floating
 window.
 
-1. Get this repository: `git pull`, or Code > Download ZIP on GitHub and unzip it.
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and choose the `extension` folder. Keep that folder where it is.
+Install it from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/raza-cursors/iafbhjebeaoohdefmlcconhoidiefjmn).
 
-After an update, pull again and press the reload arrow on the extension's card.
+To try changes, remove that one, open `chrome://extensions`, turn on **Developer mode**, click
+**Load unpacked** and choose the `extension` folder. After a change, press the reload arrow on its card.
 
-To publish it in the Chrome Web Store, raise the version in `extension/manifest.json`, run
+To publish an update, raise the version in `extension/manifest.json`, run
 `npm run pack:extension` and follow `store/LISTING.md`. Remove the unpacked copy before installing the
 one from the store.
 

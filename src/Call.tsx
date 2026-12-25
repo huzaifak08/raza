@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   mdiAccountPlusOutline,
@@ -48,11 +48,17 @@ import { useWakeLock } from './useWakeLock.ts'
 /** Safari takes these as the largest size. A phone's screen is tall, and can be turned. */
 const PHONE_SCREEN = { width: 1920, height: 1920, frameRate: 15 }
 
-const PROBLEMS: Record<OverlayProblem, string> = {
+const EXTENSION = 'https://chromewebstore.google.com/detail/raza-cursors/iafbhjebeaoohdefmlcconhoidiefjmn'
+
+const PROBLEMS: Record<OverlayProblem, ReactNode> = {
   screen:
     'You are sharing your entire screen. To see them on the page, share a Chrome tab or Chrome window instead.',
-  'no-extension':
-    'To see them on the page, install the Raza cursors extension. If you have it, refresh this page and join again.',
+  'no-extension': (
+    <>
+      To see them on the page, <a href={EXTENSION} target="_blank" rel="noreferrer">install the Raza cursors extension</a>.
+      Then refresh this page and join again.
+    </>
+  ),
   blocked:
     'The Raza cursors extension was not allowed to draw there. In chrome://extensions, open its details and set “Site access” to “On all sites”. Then refresh this page and join again. Chrome’s own pages and other apps never work.',
 }
@@ -248,7 +254,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
         <p className="hint">
           Your team’s cursors show here in Raza, not on what you are sharing.
           {/* The extension only exists for Chrome and browsers built on it, and those can float. */}
-          {canFloat && problem && ` ${PROBLEMS[problem]}`}
+          {canFloat && problem && <> {PROBLEMS[problem]}</>}
           {canFloat && !pip && ' Use the small-window button to keep them in view.'}
         </p>
       )}
