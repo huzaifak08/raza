@@ -4,14 +4,13 @@ import { createMeeting, errorText } from './api.ts'
 import { Icon } from './IconButton.tsx'
 import Page from './Page.tsx'
 
-/** Always the newest installer (.github/workflows/windows.yml). */
-const WINDOWS_APP = 'https://github.com/huzaifak08/raza/releases/latest/download/raza-setup.exe'
+/** The Microsoft Store: signed, so Windows shows no warning, and it installs updates. */
+const WINDOWS_APP = 'https://apps.microsoft.com/detail/9P3VDC75N1V5'
 
 export default function Home() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [downloaded, setDownloaded] = useState(false)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -28,13 +27,10 @@ export default function Home() {
 
   const windowsApp = (
     <div className="windows-app">
-      <a className="button" href={WINDOWS_APP} onClick={() => setDownloaded(true)}>
+      <a className="button" href={WINDOWS_APP}>
         <Icon path={mdiMicrosoftWindows} />
         Download for Windows
       </a>
-      {downloaded && (
-        <p className="small" role="status">If Windows warns you, choose “More info”, then “Run anyway”.</p>
-      )}
     </div>
   )
 

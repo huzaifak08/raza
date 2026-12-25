@@ -1,5 +1,9 @@
 # Microsoft Store listing
 
+In the Store since 25 December 2026: https://apps.microsoft.com/detail/9P3VDC75N1V5
+
+For an update, press Start update in Partner Center, replace the package and submit.
+
 Everything to fill in at https://partner.microsoft.com/dashboard for the Windows app. Upload
 `raza-store.msix` from https://github.com/huzaifak08/raza/releases/latest. Do not install it: only
 the Store can sign it.
