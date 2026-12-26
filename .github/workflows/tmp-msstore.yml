@@ -14,10 +14,14 @@ jobs:
         run: |
           set +e
           Z=00000000-0000-0000-0000-000000000000
-          echo "=== info"; msstore info || true
-          echo "=== try"; msstore reconfigure --tenantId $Z --sellerId 1 --clientId $Z --clientSecret placeholder; echo "exit $?"
-          find "$LOCALAPPDATA" "$APPDATA" "$USERPROFILE" -maxdepth 3 -ipath '*msstore*' 2>/dev/null | head
-          find / -iname "settings.json" -ipath "*store*" 2>/dev/null | head -5
-          D="$LOCALAPPDATA/Microsoft/MSStore.CLI"; mkdir -p "$D"
-          echo "{\"SellerId\":1,\"TenantId\":\"$Z\",\"ClientId\":\"$Z\"}" > "$D/settings.json"
-          for c in publish submission "submission status" "submission poll"; do echo "=== $c"; msstore $c --help || true; done
+          D="$USERPROFILE/runneradmin/msstorecli"; ls "$D" | head -60
+          python - "$D" <<'P'
+          import sys,re,glob
+          for f in glob.glob(sys.argv[1]+'/*'):
+            if not f.lower().endswith(('.exe','.dll')): continue
+            b=open(f,'rb').read()
+            if b'MSStore.CLI' not in b: continue
+            t=b.decode('utf-16le','ignore')+b[1:].decode('utf-16le','ignore')
+            for w in ('inputFile','inputDirectory','noCommit','appId','replacePackages','noWait','pending submission','Deleting','InCertification','already'):
+              for m in list(re.finditer(w,t))[:4]: print(f[-20:],w,'|',re.sub(r'[^ -~]+','~',t[max(0,m.start()-60):m.end()+140]))
+          P
