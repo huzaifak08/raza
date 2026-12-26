@@ -15,6 +15,7 @@ replace the package and submit.
 1. In https://partner.microsoft.com/dashboard open the gear > Account settings > Tenants. Create a new
    Microsoft Entra ID tenant there, or associate one you have. It gives you a second login, which ends
    in `.onmicrosoft.com`. Keep it.
+   If it says that you are not authorized, press Associate and sign in with that new login.
 2. Account settings > User management > Microsoft Entra applications > Add. Create an application, for
    example `raza-github`, with the role **Manager**. If the page or button is missing, sign out and sign
    in with the login from step 1.
@@ -28,7 +29,8 @@ replace the package and submit.
 | `STORE_CLIENT_SECRET` | The key |
 | `STORE_SELLER_ID` | Seller ID, in Account settings > Legal info > Developer |
 
-5. Actions > Microsoft Store > Run workflow sends the latest release. The key expires. Then add a new
+5. Actions > Microsoft Store > Run workflow sends the latest release, or only checks the sign-in. Do not
+   send while Microsoft is still checking another version. The key expires. Then add a new
    one and replace `STORE_CLIENT_SECRET`.
 
 Never put these values in a file here or in a chat: with them, anyone can change the app in the Store.
