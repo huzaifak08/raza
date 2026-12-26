@@ -37,6 +37,7 @@ video { display: block; width: 100%; height: 100%; }
 .error { color: #ffb58c; }
 
 button, input, select { font: inherit; color: inherit; }
+a.button { color: inherit; }
 button, a.button {
   padding: 0.75rem 1.5rem;
   border: 0;
@@ -49,10 +50,10 @@ button, a.button {
 }
 @media (hover: hover) { button:hover:not(:disabled), a.button:hover { background: #ffffff30; } }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
-button.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-@media (hover: hover) { button.primary:hover:not(:disabled) { background: var(--accent-light); transform: translateY(-1px); } }
+button.primary, a.button.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+@media (hover: hover) { button.primary:hover:not(:disabled), a.button.primary:hover { background: var(--accent-light); transform: translateY(-1px); } }
 .icon { display: block; width: 1.5rem; height: 1.5rem; }
-a.button { display: inline-flex; align-items: center; gap: 0.6rem; color: inherit; text-decoration: none; }
+a.button { display: inline-flex; align-items: center; gap: 0.6rem; text-decoration: none; }
 /* Call buttons, shaped like Google Meet's. */
 button.round {
   display: grid;
@@ -254,6 +255,7 @@ dialog.card {
 dialog::backdrop { background: #0009; }
 dialog form { display: grid; gap: 1.1rem; min-width: 0; }
 dialog h2 { margin: 0; font-size: 1.4rem; }
+dialog > p { margin: 0; }
 dialog p { overflow-wrap: anywhere; }
 .dialog-buttons .copy { margin-right: auto; }
 .dialog-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.75rem; }

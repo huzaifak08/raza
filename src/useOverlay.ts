@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { RoomEvent, type Participant, type Room } from 'livekit-client'
+import { hasExtension, useExtension } from './extension.ts'
 import { findPage, type Box, type PageSize } from './findPage.ts'
 import { colourOf } from './media.ts'
 import { POINTING_TOPIC, readPointing, type Pointing } from './pointing.ts'
@@ -40,9 +41,10 @@ const COMPLAIN_AFTER = 6000
 export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
   /** The part of the picture where the extension draws. */
   const [box, setBox] = useState<Box>()
+  const installed = useExtension()
 
   useEffect(() => {
-    if (!shared || !('razaExtension' in document.documentElement.dataset)) return
+    if (!shared || !installed) return
     const track = shared as SharedTrack
     const surface = track.getSettings().displaySurface
     const mode = surface === 'browser' ? 'tab' : surface === 'window' ? 'window' : undefined
@@ -138,7 +140,7 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
       send({ type: 'stop' })
       setBox(undefined)
     }
-  }, [room, shared])
+  }, [room, shared, installed])
 
   // Viewers must know, because the cursors are then already part of the picture they receive.
   const overlay = box ? [box.x, box.y, box.width, box.height].map((n) => n.toFixed(4)).join() : 'off'
@@ -171,7 +173,7 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
       clearTimeout(timer)
       setFailed(undefined)
     }
-  }, [shared, box])
+  }, [shared, box, installed])
 
   return {
     onPage: !!box,
@@ -182,7 +184,7 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
 
 function problemOf(shared: MediaStreamTrack, failed: boolean): OverlayProblem | undefined {
   if (shared.getSettings().displaySurface === 'monitor') return 'screen'
-  if (!('razaExtension' in document.documentElement.dataset)) return 'no-extension'
+  if (!hasExtension()) return 'no-extension'
   return failed ? 'blocked' : undefined
 }
 

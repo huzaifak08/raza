@@ -32,6 +32,7 @@ import ChatPanel from './ChatPanel.tsx'
 import { connectionOf, useSpeed } from './connection.ts'
 import DeviceButton from './DeviceButton.tsx'
 import Duration from './Duration.tsx'
+import { EXTENSION, isDesktopChrome } from './extension.ts'
 import { Icon, IconButton } from './IconButton.tsx'
 import InviteDialog from './InviteDialog.tsx'
 import { COLOURS, colourOf, deviceErrorText, mirrorClass } from './media.ts'
@@ -45,10 +46,10 @@ import { useRoom } from './useRoom.ts'
 import { useOverlay, type OverlayProblem } from './useOverlay.ts'
 import { useWakeLock } from './useWakeLock.ts'
 
+const canFloat = 'documentPictureInPicture' in window
+
 /** Safari takes these as the largest size. A phone's screen is tall, and can be turned. */
 const PHONE_SCREEN = { width: 1920, height: 1920, frameRate: 15 }
-
-const EXTENSION = 'https://chromewebstore.google.com/detail/raza-cursors/iafbhjebeaoohdefmlcconhoidiefjmn'
 
 const PROBLEMS: Record<OverlayProblem, ReactNode> = {
   screen:
@@ -56,7 +57,6 @@ const PROBLEMS: Record<OverlayProblem, ReactNode> = {
   'no-extension': (
     <>
       To see them on the page, <a href={EXTENSION} target="_blank" rel="noreferrer">install the Raza cursors extension</a>.
-      Then refresh this page and join again.
     </>
   ),
   blocked:
@@ -170,7 +170,6 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
     }
   }
 
-  const canFloat = 'documentPictureInPicture' in window
   async function floatPreview() {
     try {
       const opened = await window.documentPictureInPicture.requestWindow({ width: 320, height: 180 })
@@ -253,8 +252,7 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
       {mine && !onPage && cursorsOn && (!pip || problem) && (
         <p className="hint">
           Your team’s cursors show here in Raza, not on what you are sharing.
-          {/* The extension only exists for Chrome and browsers built on it, and those can float. */}
-          {canFloat && problem && <> {PROBLEMS[problem]}</>}
+          {isDesktopChrome && problem && <> {PROBLEMS[problem]}</>}
           {canFloat && !pip && ' Use the small-window button to keep them in view.'}
         </p>
       )}

@@ -13,6 +13,7 @@ import {
   mdiVideoOutline,
 } from '@mdi/js'
 import { errorText } from './api.ts'
+import ExtensionDialog from './ExtensionDialog.tsx'
 import { Icon, IconButton } from './IconButton.tsx'
 import { deviceErrorText, mirrorClass } from './media.ts'
 import Page from './Page.tsx'
@@ -188,6 +189,7 @@ export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Prom
           </button>
         </div>
       </form>
+      <ExtensionDialog />
     </Page>
   )
 }

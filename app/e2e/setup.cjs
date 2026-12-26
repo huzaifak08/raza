@@ -77,6 +77,8 @@ const joinOnWebsite = async (page, link, name) => {
   const messages = []
   page.on('console', (message) => messages.push(message.text()))
   await page.goto(link)
+  // The website offers its Chrome extension first.
+  await page.getByRole('button', { name: 'Not now' }).click()
   await page.getByLabel('Your name').fill(name)
   // GitHub's machines sometimes fail to connect a browser to the local server. Try again once, as a
   // person would, and say so.
