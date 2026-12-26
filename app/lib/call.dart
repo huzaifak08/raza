@@ -5,6 +5,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' show DesktopCapturerSource;
 import 'package:livekit_client/livekit_client.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'alone.dart';
 import 'api.dart';
 import 'chat.dart';
 import 'connection.dart';
@@ -31,6 +32,8 @@ class _CallViewState extends State<CallView> {
   bool _full = false;
   bool _copied = false;
   Timer? _noticeTimer;
+  Timer? _aloneTimer;
+  bool _asking = false; // whether this person, who is alone, wants to stay
 
   Meeting get _meeting => widget.meeting;
   Chat get _chat => _meeting.chat;
@@ -41,6 +44,7 @@ class _CallViewState extends State<CallView> {
     _meeting.addListener(_onChange);
     _meeting.notice.addListener(_onNotice);
     HardwareKeyboard.instance.addHandler(_onKey);
+    _watchAlone();
     _onNotice(); // the camera or microphone may have failed already
   }
 
@@ -50,6 +54,7 @@ class _CallViewState extends State<CallView> {
     _meeting.notice.removeListener(_onNotice);
     HardwareKeyboard.instance.removeHandler(_onKey);
     _noticeTimer?.cancel();
+    _aloneTimer?.cancel();
     if (_full) unawaited(AppWindow.fullScreen(false));
     super.dispose();
   }
@@ -62,6 +67,31 @@ class _CallViewState extends State<CallView> {
 
   void _onChange() {
     if (_full && !_watching) _setFull(false);
+    _watchAlone();
+  }
+
+  void _watchAlone() {
+    if (_meeting.people.length > 1) {
+      _aloneTimer?.cancel();
+      _aloneTimer = null;
+      if (_asking) Navigator.pop(context);
+    } else if (!_asking) {
+      _aloneTimer ??= Timer(askWhenAloneFor, _askWhenAlone);
+    }
+  }
+
+  Future<void> _askWhenAlone() async {
+    _aloneTimer = null;
+    _asking = true;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AloneDialog(
+        onLeave: ({required byItself}) => _try(() => _meeting.leave(aloneTooLong: byItself)),
+      ),
+    );
+    _asking = false;
+    if (mounted) _watchAlone();
   }
 
   void _onNotice() {

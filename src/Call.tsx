@@ -33,6 +33,7 @@ import { connectionOf, useSpeed } from './connection.ts'
 import DeviceButton from './DeviceButton.tsx'
 import Duration from './Duration.tsx'
 import { EXTENSION, isDesktopChrome } from './extension.ts'
+import AloneDialog from './AloneDialog.tsx'
 import { Icon, IconButton } from './IconButton.tsx'
 import InviteDialog from './InviteDialog.tsx'
 import { COLOURS, colourOf, deviceErrorText, mirrorClass } from './media.ts'
@@ -63,7 +64,12 @@ const PROBLEMS: Record<OverlayProblem, ReactNode> = {
     'The Raza cursors extension was not allowed to draw there. In chrome://extensions, open its details and set “Site access” to “On all sites”. Then refresh this page and join again. Chrome’s own pages and other apps never work.',
 }
 
-export default function Call(props: { meeting: string; room: Room; choices: Choices }) {
+export default function Call(props: {
+  meeting: string
+  room: Room
+  choices: Choices
+  onAloneTooLong: () => void
+}) {
   const { meeting, room, choices } = props
   useRoom(room)
   useWakeLock()
@@ -257,6 +263,9 @@ export default function Call(props: { meeting: string; room: Room; choices: Choi
         </p>
       )}
       {peek}
+      {people.length === 1 && (
+        <AloneDialog onLeave={(byItself) => (byItself ? props.onAloneTooLong() : void room.disconnect())} />
+      )}
       {notice && <div className="notice" role="alert">{notice}</div>}
       <div className="controls">
         <DeviceButton

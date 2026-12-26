@@ -68,6 +68,8 @@ class Meeting extends ChangeNotifier {
   /// A problem to show for a moment.
   final ValueNotifier<String?> notice = ValueNotifier(null);
 
+  bool _aloneTooLong = false;
+
   /// Set when the call is over.
   String? endedBecause;
 
@@ -156,6 +158,7 @@ class Meeting extends ChangeNotifier {
         unawaited(_cursors.stop());
         unawaited(AppWindow.keepAwake(false));
         endedBecause = switch (event.reason) {
+          _ when _aloneTooLong => 'You were alone, so you left the meeting automatically.',
           DisconnectReason.clientInitiated => 'You left the meeting.',
           DisconnectReason.duplicateIdentity => 'You joined this meeting from another window.',
           DisconnectReason.roomDeleted => 'The meeting has ended.',
@@ -472,7 +475,8 @@ class Meeting extends ChangeNotifier {
     }
   }
 
-  Future<void> leave() async {
+  Future<void> leave({bool aloneTooLong = false}) async {
+    _aloneTooLong = aloneTooLong;
     await _cursors.stop();
     await _room.disconnect();
   }

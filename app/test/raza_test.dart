@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' show ConnectionQuality;
 import 'package:material_ui/material_ui.dart';
+import 'package:raza/alone.dart';
 import 'package:raza/api.dart';
 import 'package:raza/call.dart';
 import 'package:raza/chat.dart';
@@ -164,6 +165,41 @@ void main() {
     expect(chat.draft.text, isEmpty);
     await tester.pumpWidget(const SizedBox());
     chat.dispose();
+  });
+
+  testWidgets('leaves by itself after 30 seconds, but not after Stay', (tester) async {
+    final left = <bool>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => AloneDialog(onLeave: ({required byItself}) => left.add(byItself)),
+            ),
+            child: const Text('Ask'),
+          ),
+        ),
+      ),
+    );
+    Future<void> ask() async {
+      await tester.tap(find.text('Ask'));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await ask();
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.textContaining('Leaving automatically in 2'), findsOne);
+    await tester.tap(find.text('Stay'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 1));
+    expect(left, isEmpty);
+
+    await ask();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(left, [true]);
   });
 
   test('allows a higher speed for VP8 in an answer', () {

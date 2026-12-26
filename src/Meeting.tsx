@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   ConnectionError,
   DisconnectReason,
@@ -23,6 +23,7 @@ const LEFT_MESSAGES: Partial<Record<DisconnectReason, string>> = {
 
 export default function Meeting({ id }: { id: string }) {
   const [phase, setPhase] = useState<Phase>({ name: 'prejoin' })
+  const aloneTooLong = useRef(false)
 
   async function join(choices: Choices) {
     const { url, token } = await joinMeeting(id, choices.name)
@@ -38,13 +39,23 @@ export default function Meeting({ id }: { id: string }) {
       throw new Error(connectErrorText(e), { cause: e })
     }
     room.once(RoomEvent.Disconnected, (reason) => {
-      const message = reason === undefined ? undefined : LEFT_MESSAGES[reason]
+      const message = aloneTooLong.current
+        ? 'You were alone, so you left the meeting automatically.'
+        : reason === undefined ? undefined : LEFT_MESSAGES[reason]
       setPhase({ name: 'left', message: message ?? 'You lost connection to the meeting.' })
     })
+    aloneTooLong.current = false
     setPhase({ name: 'call', room, choices })
   }
 
-  if (phase.name === 'call') return <Call meeting={id} room={phase.room} choices={phase.choices} />
+  if (phase.name === 'call') {
+    const { room, choices } = phase
+    const leaveAlone = () => {
+      aloneTooLong.current = true
+      void room.disconnect()
+    }
+    return <Call meeting={id} room={room} choices={choices} onAloneTooLong={leaveAlone} />
+  }
   if (phase.name === 'prejoin') return <PreJoin onJoin={join} />
   return (
     <Page>

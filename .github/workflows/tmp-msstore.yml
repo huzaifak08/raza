@@ -1,0 +1,16 @@
+name: Temporary msstore help
+on:
+  push:
+    branches: [main-r4ddk2]
+    paths: ['.github/workflows/tmp-msstore.yml']
+permissions: {}
+jobs:
+  help:
+    runs-on: ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    timeout-minutes: 5
+    steps:
+      - uses: microsoft/setup-msstore-cli@v1
+      - shell: bash
+        run: |
+          msstore --version; for c in "" reconfigure publish "submission" "submission status" "submission poll"; do echo "=== $c"; msstore $c --help || true; done
