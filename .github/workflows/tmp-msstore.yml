@@ -12,10 +12,12 @@ jobs:
       - uses: microsoft/setup-msstore-cli@3b2ec9136230357ce9abc02b9d056626fb248d3f # v1
       - shell: bash
         run: |
+          set +e
           Z=00000000-0000-0000-0000-000000000000
           echo "=== info"; msstore info || true
-          echo "=== try"; timeout 60 msstore reconfigure --tenantId $Z --sellerId 1 --clientId $Z --clientSecret placeholder; echo "exit $?"
+          echo "=== try"; msstore reconfigure --tenantId $Z --sellerId 1 --clientId $Z --clientSecret placeholder; echo "exit $?"
           find "$LOCALAPPDATA" "$APPDATA" "$USERPROFILE" -maxdepth 3 -ipath '*msstore*' 2>/dev/null | head
+          find / -iname "settings.json" -ipath "*store*" 2>/dev/null | head -5
           D="$LOCALAPPDATA/Microsoft/MSStore.CLI"; mkdir -p "$D"
           echo "{\"SellerId\":1,\"TenantId\":\"$Z\",\"ClientId\":\"$Z\"}" > "$D/settings.json"
           for c in publish submission "submission status" "submission poll"; do echo "=== $c"; msstore $c --help || true; done
