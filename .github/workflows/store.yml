@@ -9,6 +9,10 @@ on:
       tag:
         description: Release to send, such as v1.0.48. Empty means the latest.
         required: false
+      only_check:
+        description: Only check the sign-in and send nothing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,6 +63,13 @@ jobs:
           SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
         run: msstore reconfigure --tenantId "$TENANT" --sellerId "$SELLER" --clientId "$CLIENT" --clientSecret "$SECRET"
 
-      - name: Send to the Store
+      # Everyone can read this log, so it does not show the answer.
+      - name: Check that the app can be reached
         if: steps.secrets.outputs.ready == 'true'
+        run: |
+          msstore apps get "$PRODUCT" > answer.txt 2>&1 || { echo "::error::Signed in, but could not reach the app."; exit 1; }
+          grep -q "$PRODUCT" answer.txt && echo "The app can be reached."
+
+      - name: Send to the Store
+        if: steps.secrets.outputs.ready == 'true' && !inputs.only_check
         run: msstore publish raza-store.msix --appId "$PRODUCT"
