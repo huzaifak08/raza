@@ -10,7 +10,7 @@ on:
         description: Release to send, such as v1.0.48. Empty means the latest.
         required: false
       only_check:
-        description: Only check the sign-in and send nothing
+        description: Send nothing, only check the sign-in and how far the newest version is
         type: boolean
         default: false
 
@@ -69,6 +69,17 @@ jobs:
         run: |
           msstore apps get "$PRODUCT" > answer.txt 2>&1 || { echo "::error::Signed in, but could not reach the app."; exit 1; }
           grep -q "$PRODUCT" answer.txt && echo "The app can be reached."
+
+      - name: Show how far the newest version is
+        if: steps.secrets.outputs.ready == 'true' && inputs.only_check
+        run: |
+          grep -oE '(lastPublished|pending)ApplicationSubmission|"?id"?: *"[0-9]+"' -i answer.txt || true
+          echo "--- status"
+          msstore submission status "$PRODUCT" > status.txt 2>&1 || echo "failed"
+          grep -oE '(None|Canceled|PendingCommit|CommitStarted|CommitFailed|PendingPublication|Publishing|Published|PublishFailed|PreProcessing|PreProcessingFailed|Certification|CertificationFailed|Release|ReleaseFailed)\b' status.txt | sort | uniq -c || true
+          echo "--- packages"
+          msstore submission get "$PRODUCT" > submission.txt 2>&1 || echo "failed"
+          grep -oE '"?(version|fileStatus|status)"?: *"[A-Za-z0-9.]+"' -i submission.txt || true
 
       - name: Send to the Store
         if: steps.secrets.outputs.ready == 'true' && !inputs.only_check
