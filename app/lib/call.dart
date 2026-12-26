@@ -74,7 +74,10 @@ class _CallViewState extends State<CallView> {
     if (_meeting.people.length > 1) {
       _aloneTimer?.cancel();
       _aloneTimer = null;
-      if (_asking) Navigator.pop(context);
+      if (_asking) {
+        _asking = false; // so that it is closed only once
+        Navigator.pop(context);
+      }
     } else if (!_asking) {
       _aloneTimer ??= Timer(askWhenAloneFor, _askWhenAlone);
     }

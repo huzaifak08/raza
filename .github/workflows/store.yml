@@ -1,0 +1,64 @@
+name: Microsoft Store
+
+# Sends a release's raza-store.msix to the Microsoft Store as an update, with the listing of the
+# version before it. windows.yml starts this after each release. It can also be started by hand.
+# Runs only for main, so outside code cannot reach the secrets. store/WINDOWS.md says how to get them.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to send, such as v1.0.48. Empty means the latest.
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      PRODUCT: 9P3VDC75N1V5
+    steps:
+      - name: Look for the secrets
+        id: secrets
+        env:
+          READY: ${{ secrets.STORE_TENANT_ID != '' && secrets.STORE_SELLER_ID != '' && secrets.STORE_CLIENT_ID != '' && secrets.STORE_CLIENT_SECRET != '' }}
+        run: |
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+          if [ "$READY" != true ]; then
+            echo "::warning::Nothing was sent to the Store: its secrets are not set up yet. See store/WINDOWS.md."
+          fi
+
+      - name: Download the release
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download ${TAG:+"$TAG"} --repo "$GITHUB_REPOSITORY" --pattern raza-store.msix
+          ls -l raza-store.msix
+
+      - uses: microsoft/setup-msstore-cli@3b2ec9136230357ce9abc02b9d056626fb248d3f # v1
+        if: steps.secrets.outputs.ready == 'true'
+
+      - name: Sign in
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          TENANT: ${{ secrets.STORE_TENANT_ID }}
+          SELLER: ${{ secrets.STORE_SELLER_ID }}
+          CLIENT: ${{ secrets.STORE_CLIENT_ID }}
+          SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+        run: msstore reconfigure --tenantId "$TENANT" --sellerId "$SELLER" --clientId "$CLIENT" --clientSecret "$SECRET"
+
+      - name: Send to the Store
+        if: steps.secrets.outputs.ready == 'true'
+        run: msstore publish raza-store.msix --appId "$PRODUCT"

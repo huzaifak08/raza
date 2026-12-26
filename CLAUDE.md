@@ -26,6 +26,7 @@ See README.md for commands and layout.
 - Each name shows a signal icon (weak, normal, strong) and the person's download speed. Browsers do not reveal it, so everyone times a small download every minute (`connection.ts`)
 - The meeting's duration counts from when the first person joined and is the same for everyone (`Duration.tsx`)
 - The camera is off when joining
+- Someone who is alone for 3 minutes is asked to stay or leave, and leaves by itself 30 seconds later (`AloneDialog.tsx`, `app/lib/alone.dart`)
 - Phones and tablets join in the browser: one finger points, two fingers zoom the shared screen. iPhones can share their own screen from iOS 27 on. Android browsers do not allow it (checked December 2026), so the button is hidden there
 - Look: colours and shapes follow qlu.ai (dark violet, orange accent, frosted glass, pills, Inter), with Raza's own name, logo and wording. The colours are variables at the top of `src/index.css`
 
@@ -37,7 +38,7 @@ See README.md for commands and layout.
 - It sends one copy of the screen, no faster than the slowest viewer's shared speed: two copies often started badly on Windows (`screen_quality.dart`). If WebRTC's first guess of the upload speed is too low, the app has it measured again (`upload_speed.dart`)
 - It has what the website has: same look, camera, chat, watching and pointing at others' screens, full screen, invites, new meetings, speed and duration
 - GitHub Actions builds it and tests real calls on Windows (`windows.yml`). From main it then publishes a GitHub release with the installer (Inno Setup, no administrator rights). Installed apps download newer releases and install them when the person agrees. It is unsigned. The website's home page links to the Microsoft Store, and to the installer for people whose Store does not work, except on phones
-- The same release has `raza-store.msix` for the Microsoft Store (`app/windows/store`, `store/WINDOWS.md`). The Store signs and updates that one. In the Store since 25 December 2026 (https://apps.microsoft.com/detail/9P3VDC75N1V5). New versions must be uploaded by hand in Partner Center
+- The same release has `raza-store.msix` for the Microsoft Store (`app/windows/store`, `store/WINDOWS.md`). The Store signs and updates that one. In the Store since 25 December 2026 (https://apps.microsoft.com/detail/9P3VDC75N1V5). After each release, `store.yml` sends the new version there, once its four secrets are set (`store/WINDOWS.md`). Until then, upload it by hand in Partner Center
 
 Not in version 1: recording, transcripts, calendar, remote control, desktop or mobile apps.
 

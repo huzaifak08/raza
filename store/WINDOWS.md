@@ -2,7 +2,36 @@
 
 In the Store since 25 December 2026: https://apps.microsoft.com/detail/9P3VDC75N1V5
 
-For an update, press Start update in Partner Center, replace the package and submit.
+## Updates
+
+GitHub Actions sends every new release to the Store (`.github/workflows/store.yml`), with the listing
+of the version before it. Microsoft then checks it, which can take a few days. If an upload fails, for
+example because the version before it is still being checked, open Actions > Microsoft Store > Run
+workflow later. Without the secrets below it sends nothing; then press Start update in Partner Center,
+replace the package and submit.
+
+**Set up once.** The names of the buttons may differ a little.
+
+1. In https://partner.microsoft.com/dashboard open the gear > Account settings > Tenants. Create a new
+   Microsoft Entra ID tenant there, or associate one you have. It gives you a second login, which ends
+   in `.onmicrosoft.com`. Keep it.
+2. Account settings > User management > Microsoft Entra applications > Add. Create an application, for
+   example `raza-github`, with the role **Manager**. If the page or button is missing, sign out and sign
+   in with the login from step 1.
+3. Open the application and add a key. Copy it at once, because it is shown only once.
+4. In GitHub, open the repository's Settings > Secrets and variables > Actions, and add these:
+
+| Secret | Value |
+| --- | --- |
+| `STORE_TENANT_ID` | Tenant ID, shown next to the application |
+| `STORE_CLIENT_ID` | Client ID of the application |
+| `STORE_CLIENT_SECRET` | The key |
+| `STORE_SELLER_ID` | Seller ID, in Account settings > Legal info > Developer |
+
+5. Actions > Microsoft Store > Run workflow sends the latest release. The key expires. Then add a new
+   one and replace `STORE_CLIENT_SECRET`.
+
+Never put these values in a file here or in a chat: with them, anyone can change the app in the Store.
 
 Everything to fill in at https://partner.microsoft.com/dashboard for the Windows app. Upload
 `raza-store.msix` from https://github.com/huzaifak08/raza/releases/latest. Do not install it: only
