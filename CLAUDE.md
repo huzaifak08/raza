@@ -26,6 +26,7 @@ See README.md for commands and layout.
 - Each name shows a signal icon (weak, normal, strong) and the person's download speed. Browsers do not reveal it, so everyone times a small download every minute (`connection.ts`)
 - The meeting's duration counts from when the first person joined and is the same for everyone (`Duration.tsx`)
 - The camera is off when joining
+- The last 8 people someone invited are suggested the next time, with a button to remove each. They are kept on that device only (`recentEmails.ts`, `app/lib/recent_emails.dart`)
 - Someone who is alone for 3 minutes is asked to stay or leave, and leaves by itself 30 seconds later (`AloneDialog.tsx`, `app/lib/alone.dart`)
 - Phones and tablets join in the browser: one finger points, two fingers zoom the shared screen. iPhones can share their own screen from iOS 27 on. Android browsers do not allow it (checked December 2026), so the button is hidden there
 - Look: colours and shapes follow qlu.ai (dark violet, orange accent, frosted glass, pills, Inter), with Raza's own name, logo and wording. The colours are variables at the top of `src/index.css`

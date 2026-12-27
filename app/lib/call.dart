@@ -211,6 +211,7 @@ class _CallViewState extends State<CallView> {
       builder: (context) => InviteDialog(
         link: _meeting.link,
         name: _meeting.people.firstOrNull?.name ?? '',
+        settings: widget.settings,
         onCopyLink: _copyLink,
       ),
     ),

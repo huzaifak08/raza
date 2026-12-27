@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { mdiClose } from '@mdi/js'
 import { errorText, sendInvites } from './api.ts'
+import { Icon } from './IconButton.tsx'
+import { forgetEmail, recentEmails, rememberEmails, suggest } from './recentEmails.ts'
 
 /** The box for emailing the meeting link to people. */
 export default function InviteDialog(props: {
@@ -10,7 +13,10 @@ export default function InviteDialog(props: {
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const input = useRef<HTMLInputElement>(null)
   const [emails, setEmails] = useState('')
+  const [recent, setRecent] = useState(recentEmails)
+  const suggested = suggest(emails, recent)
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState('')
   const [error, setError] = useState('')
@@ -28,7 +34,10 @@ export default function InviteDialog(props: {
     try {
       const { failed } = await sendInvites(props.meeting, props.name, list)
       const done = list.filter((e) => !failed.includes(e))
-      if (done.length) setSent(`Invite sent to ${done.join(', ')}.`)
+      if (done.length) {
+        setSent(`Invite sent to ${done.join(', ')}.`)
+        setRecent(rememberEmails(done))
+      }
       if (failed.length) setError(`Could not send to ${failed.join(', ')}. Copy the link instead.`)
       setEmails(failed.join(', '))
     } catch (e) {
@@ -45,16 +54,44 @@ export default function InviteDialog(props: {
         <label>
           Email addresses
           <input
+            ref={input}
             type="email"
             multiple
             required
             autoFocus
-            autoComplete="email"
+            autoComplete="off" // the suggestions below take its place
             placeholder="name@example.com"
             value={emails}
             onChange={(e) => setEmails(e.target.value)}
           />
         </label>
+        {suggested.emails.length > 0 && (
+          <div className="recent" role="group" aria-label="Recently invited">
+            <span className="muted small">Recent</span>
+            {suggested.emails.map((email) => (
+              <span key={email} className="recent-email">
+                <button
+                  type="button"
+                  title={`Add ${email}`}
+                  onClick={() => {
+                    setEmails(suggested.pick(email))
+                    input.current?.focus()
+                  }}
+                >
+                  {email}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove ${email} from recent`}
+                  title="Remove from recent"
+                  onClick={() => setRecent(forgetEmail(email))}
+                >
+                  <Icon path={mdiClose} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         <p className="muted small">
           They get an email with a button to join. For more than one person, put a comma between
           addresses.

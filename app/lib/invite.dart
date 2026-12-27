@@ -1,13 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'recent_emails.dart';
+import 'settings.dart';
 import 'theme.dart';
 
 /// The box for emailing the meeting link to people.
 class InviteDialog extends StatefulWidget {
-  const InviteDialog({super.key, required this.link, required this.name, required this.onCopyLink});
+  const InviteDialog({
+    super.key,
+    required this.link,
+    required this.name,
+    required this.settings,
+    required this.onCopyLink,
+  });
   final MeetingLink link;
   final String name;
+  final Settings settings;
   final Future<void> Function() onCopyLink;
 
   @override
@@ -16,6 +25,7 @@ class InviteDialog extends StatefulWidget {
 
 class _InviteDialogState extends State<InviteDialog> {
   final _emails = TextEditingController();
+  final _focus = FocusNode();
   bool _busy = false;
   bool _copied = false;
   String? _sent;
@@ -24,6 +34,7 @@ class _InviteDialogState extends State<InviteDialog> {
   @override
   void dispose() {
     _emails.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -37,8 +48,11 @@ class _InviteDialogState extends State<InviteDialog> {
     String? sent, problem;
     try {
       final failed = await sendInvites(widget.link, widget.name, list);
-      final done = list.where((e) => !failed.contains(e));
-      if (done.isNotEmpty) sent = 'Invite sent to ${done.join(', ')}.';
+      final done = list.where((e) => !failed.contains(e)).toList();
+      if (done.isNotEmpty) {
+        sent = 'Invite sent to ${done.join(', ')}.';
+        widget.settings.recentEmails = rememberEmails(done, widget.settings.recentEmails);
+      }
       if (failed.isNotEmpty) {
         problem = 'Could not send to ${failed.join(', ')}. Copy the link instead.';
       }
@@ -59,6 +73,53 @@ class _InviteDialogState extends State<InviteDialog> {
     if (mounted) setState(() => _copied = true);
   }
 
+  void _pick(String text) {
+    _emails.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _focus.requestFocus();
+  }
+
+  void _forget(String email) => setState(() {
+    widget.settings.recentEmails = [
+      for (final e in widget.settings.recentEmails)
+        if (e != email) e,
+    ];
+  });
+
+  Widget _recent() => ListenableBuilder(
+    listenable: _emails,
+    builder: (context, _) {
+      final suggested = suggestEmails(_emails.text, widget.settings.recentEmails);
+      if (suggested.emails.isEmpty) return const SizedBox.shrink();
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 144),
+        child: SingleChildScrollView(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text('Recent', style: smallMuted),
+              for (final email in suggested.emails)
+                InputChip(
+                  label: Text(email, overflow: TextOverflow.ellipsis),
+                  tooltip: 'Add $email',
+                  deleteIcon: const Icon(Icons.close, size: 16),
+                  deleteButtonTooltipMessage: 'Remove from recent',
+                  onPressed: () => _pick(suggested.pick(email)),
+                  onDeleted: () => _forget(email),
+                  shape: const StadiumBorder(),
+                  side: BorderSide.none,
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) => Dialog(
     backgroundColor: Colors.transparent,
@@ -74,12 +135,14 @@ class _InviteDialogState extends State<InviteDialog> {
             'Email addresses',
             child: TextField(
               controller: _emails,
+              focusNode: _focus,
               autofocus: true,
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(hintText: 'name@example.com'),
               onSubmitted: (_) => _send(),
             ),
           ),
+          _recent(),
           const Text(
             'They get an email with a button to join. For more than one person, put a comma between '
             'addresses.',

@@ -40,6 +40,13 @@ class Settings {
   String get cameraId => _text('cameraId');
   set cameraId(String id) => _set('cameraId', id);
 
+  /// The people who were invited from here, latest first.
+  List<String> get recentEmails => switch (_values['recentEmails']) {
+    final List<Object?> list => list.whereType<String>().toList(),
+    _ => const [],
+  };
+  set recentEmails(List<String> emails) => _set('recentEmails', emails);
+
   void _set(String key, Object value) {
     if (_values[key] == value) return;
     _values[key] = value;

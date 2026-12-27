@@ -9,9 +9,12 @@ import 'package:raza/api.dart';
 import 'package:raza/call.dart';
 import 'package:raza/chat.dart';
 import 'package:raza/connection.dart';
+import 'package:raza/invite.dart';
 import 'package:raza/main.dart';
 import 'package:raza/pointing.dart';
+import 'package:raza/recent_emails.dart';
 import 'package:raza/screen_quality.dart';
+import 'package:raza/settings.dart';
 import 'package:raza/upload_speed.dart';
 import 'package:raza/shared_screen.dart';
 import 'package:raza/theme.dart';
@@ -200,6 +203,53 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
     expect(left, [true]);
+  });
+
+  test('remembers the last 8 people who were invited', () {
+    expect(rememberEmails(['new@x.com', 'A@x.com'], ['a@x.com', 'b@x.com']), [
+      'new@x.com',
+      'A@x.com',
+      'b@x.com',
+    ]);
+    expect(rememberEmails(['new@x.com'], [for (var i = 0; i < 8; i++) '$i@x.com']), hasLength(8));
+  });
+
+  test('suggests people while typing', () {
+    const recent = ['sara@x.com', 'omar@x.com'];
+    expect(suggestEmails('', recent).emails, recent);
+    final started = suggestEmails('ali@x.com, OM', recent);
+    expect(started.emails, ['omar@x.com']);
+    expect(started.pick('omar@x.com'), 'ali@x.com, omar@x.com');
+    final whole = suggestEmails('ali@x.com, Sara@x.com', recent);
+    expect(whole.emails, ['omar@x.com']);
+    expect(whole.pick('omar@x.com'), 'ali@x.com, Sara@x.com, omar@x.com');
+  });
+
+  testWidgets('adds and removes recent people when inviting', (tester) async {
+    final settings = Settings.load()..recentEmails = ['sara@x.com', 'omar@x.com'];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: razaTheme,
+        home: MediaQuery(
+          // The font of the tests is much wider than Raza's.
+          data: const MediaQueryData(size: Size(800, 600), textScaler: TextScaler.linear(0.5)),
+          child: InviteDialog(
+            link: MeetingLink.parse('https://raza.huzaifakhan.com/m/$id')!,
+            name: 'Ali',
+            settings: settings,
+            onCopyLink: () async {},
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('sara@x.com'));
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'sara@x.com');
+    expect(find.byType(InputChip), findsOne);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(find.byType(InputChip), findsNothing);
+    expect(settings.recentEmails, ['sara@x.com']);
   });
 
   test('allows a higher speed for VP8 in an answer', () {
