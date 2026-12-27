@@ -19,6 +19,9 @@ made with `npm run pack:extension`.
 > - A click shows a ping, so nobody misses it
 > - Follows you when you switch tabs in a shared window
 > - Cursors fade when nobody is pointing, and disappear when you stop sharing
+> - Control the call from the toolbar: mute, stop sharing, turn cursors off, and see who is there
+> - The icon shows new chat messages and whether you are muted
+> - Alt+M mutes and unmutes you in any Chrome tab
 >
 > Only the person who shares needs the extension. Everyone else joins from the browser with nothing
 > to install.
@@ -43,8 +46,8 @@ is `extension/icons/128.png`.
 
 **Single purpose**
 
-> Show the cursors of the people in a Raza meeting on the Chrome tab or window that the user is
-> sharing in that meeting.
+> Help the user present in a Raza meeting: show the other people's cursors on the Chrome tab or window
+> that the user is sharing, and let the user control that meeting from the toolbar meanwhile.
 
 **Why `scripting` is needed**
 
@@ -79,7 +82,9 @@ this repository is public and anyone with the link can join.
 > 3. In the first window, press "Share screen" and pick any normal web page under "Chrome Tab".
 > 4. In the second window, move the mouse over the shared picture and click.
 > 5. Look at the shared tab: the other person's named cursor and a ping appear on the page.
-> 6. Press "Stop sharing". The cursors are removed from the page.
+> 6. On the shared page, click the Raza icon in the toolbar to mute, turn cursors off or stop sharing.
+>    Alt+M mutes and unmutes.
+> 7. Press "Stop sharing". The cursors are removed from the page.
 
 ## Distribution
 

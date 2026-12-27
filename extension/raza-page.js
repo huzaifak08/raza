@@ -16,6 +16,11 @@
   let lastTarget
   let marking = false
 
+  let call // what the toolbar button shows, or nothing outside a call
+  let badge = ''
+  let badgeTimer
+  const popups = new Set()
+
   const toPage = (message) =>
     window.postMessage({ from: 'raza-extension', ...message }, location.origin)
 
@@ -54,6 +59,48 @@
     port = undefined
   }
 
+  function setBadge(text, colour = '#dc362e') {
+    if (text === badge) return
+    badge = text
+    chrome.runtime.sendMessage({ type: 'badge', text, colour }).catch(() => {})
+  }
+
+  function showBadge() {
+    if (!isAlive()) return
+    if (call?.unread) setBadge(String(call.unread), '#c2410c')
+    else setBadge(call && !call.mic ? 'off' : '')
+  }
+
+  function onCall(news) {
+    const micChanged = call && news && call.mic !== news.mic
+    call = news ?? undefined
+    for (const popup of popups) popup.postMessage({ call })
+    clearTimeout(badgeTimer)
+    if (micChanged) {
+      // Show it for a moment, because the shortcut gives no other answer.
+      setBadge(call.mic ? 'on' : 'off', call.mic ? '#15803d' : undefined)
+      badgeTimer = setTimeout(showBadge, 2000)
+    } else {
+      showBadge()
+    }
+  }
+
+  function command(name) {
+    if (call) toPage({ type: 'command', command: name })
+    return !!call
+  }
+
+  chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+    if (message.type === 'command') reply(command(message.command))
+  })
+  // popup.js asks for the call and gets every change until it closes.
+  chrome.runtime.onConnect.addListener((popup) => {
+    popups.add(popup)
+    popup.onDisconnect.addListener(() => popups.delete(popup))
+    popup.onMessage.addListener((message) => command(message.command))
+    popup.postMessage({ call })
+  })
+
   /** False once the extension is updated, turned off or removed. This script then stays behind. */
   const isAlive = () => !!chrome.runtime?.id
 
@@ -61,7 +108,8 @@
     clearInterval(keepAlive)
     keepAlive = undefined
     window.removeEventListener('message', onMessage)
-    window.removeEventListener('pagehide', stop)
+    window.removeEventListener('pagehide', onHide)
+    clearTimeout(badgeTimer)
     // After an update, the new version may have started here already.
     if (!someoneAlive()) delete flags.razaExtension
     toPage({ type: 'shown', shown: false }) // Raza draws the cursors itself again
@@ -70,7 +118,9 @@
   function onMessage({ source, data }) {
     if (source !== window || data?.from !== 'raza-page') return
     if (!isAlive()) return retire()
-    if (data.type === 'start') {
+    if (data.type === 'call') {
+      onCall(data.call)
+    } else if (data.type === 'start') {
       startMessage = data
       clearInterval(keepAlive)
       keepAlive = setInterval(() => port?.postMessage({ type: 'ping' }), 20_000)
@@ -84,7 +134,11 @@
     }
   }
   window.addEventListener('message', onMessage)
-  window.addEventListener('pagehide', stop)
+  function onHide() {
+    stop()
+    if (isAlive()) onCall(null)
+  }
+  window.addEventListener('pagehide', onHide)
   document.addEventListener('raza-extension-alive', (event) => {
     if (isAlive()) event.preventDefault()
   })

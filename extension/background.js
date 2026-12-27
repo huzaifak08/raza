@@ -24,9 +24,13 @@ chrome.runtime.onInstalled.addListener(async () => {
   }
 })
 
-chrome.action.onClicked.addListener(() =>
-  chrome.tabs.create({ url: chrome.runtime.getManifest().homepage_url }),
-)
+// The shortcut works in every tab. Only the Raza tab with a call answers with true.
+chrome.commands.onCommand.addListener(async (command) => {
+  if (command !== 'mute') return
+  for (const tab of await chrome.tabs.query({ url: RAZA.matches })) {
+    if (await send(tab.id, { type: 'command', command: 'mic' })) return
+  }
+})
 
 chrome.runtime.onConnect.addListener((port) => {
   const session = {
@@ -100,6 +104,12 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
 })
 
 chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message.type === 'badge') {
+    void chrome.action.setBadgeText({ text: message.text })
+    void chrome.action.setBadgeTextColor({ color: '#fff' })
+    void chrome.action.setBadgeBackgroundColor({ color: message.colour })
+    return
+  }
   if (message.type !== 'resized') return
   for (const [port, session] of sessions) {
     if (sender.tab?.id === session.target) void draw(port, session)

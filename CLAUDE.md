@@ -22,6 +22,7 @@ See README.md for commands and layout.
 - Click to ping, cursors fade when idle, presenter can turn them off
 - Presenter sees cursors in the app tab or a floating preview, not over other apps
 - With the optional Chrome extension (`extension/`), cursors are drawn on the page itself when sharing a Chrome tab or Chrome window. They are then part of the video, so viewers' apps stop drawing them there (presenter attribute `overlay` holds that area). It is in the Chrome Web Store, and new versions are uploaded there by hand; people without it get a pop-up before joining (`ExtensionDialog.tsx`; “Not now” hides it for a week) and a link while sharing. Raza notices when it gets installed, without a refresh
+- The extension's toolbar button controls the call from any tab: mute, cursors, stop sharing, who is there. Its icon shows new messages and “off” when muted, and Alt+M mutes (`useToolbar.ts`, `extension/popup.js`). New in extension 1.3.0
 - People watching can show the shared screen in full screen, sideways on phones. iPhones only allow real full screen for plain videos, so there it fills the page and turns the picture itself (`useFullScreen.ts`)
 - Each name shows a signal icon (weak, normal, strong) and the person's download speed. Browsers do not reveal it, so everyone times a small download every minute (`connection.ts`)
 - The meeting's duration counts from when the first person joined and is the same for everyone (`Duration.tsx`)

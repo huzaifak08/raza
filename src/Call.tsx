@@ -44,6 +44,7 @@ import SharedScreen from './SharedScreen.tsx'
 import { useChat } from './useChat.ts'
 import { useFullScreen } from './useFullScreen.ts'
 import { useRoom } from './useRoom.ts'
+import { useToolbar } from './useToolbar.ts'
 import { useOverlay, type OverlayProblem } from './useOverlay.ts'
 import { useWakeLock } from './useWakeLock.ts'
 
@@ -138,6 +139,32 @@ export default function Call(props: {
       setNotice(deviceErrorText(e, device))
     }
   }
+
+  const toggleCursors = () =>
+    void me
+      .setAttributes({ cursors: cursorsOn ? 'off' : 'on' })
+      .catch(() => setNotice('Could not change cursors. Please try again.'))
+
+  useToolbar(
+    {
+      mic: me.isMicrophoneEnabled,
+      sharing: mine,
+      cursors: cursorsOn,
+      unread: chat.unread,
+      people: people.map((p) => ({
+        name: p.name || 'Guest',
+        me: p === me,
+        mic: p.isMicrophoneEnabled,
+        sharing: p === presenter,
+      })),
+    },
+    {
+      mic: () => void toggle('microphone'),
+      cursors: () => mine && toggleCursors(),
+      stop: () => mine && void stopSharing(room),
+      chat: () => chat.setOpen(true),
+    },
+  )
 
   async function share() {
     const isPhone = matchMedia('(pointer: coarse)').matches
@@ -298,11 +325,7 @@ export default function Call(props: {
               icon={mdiCursorDefault}
               label={cursorsOn ? 'Turn cursors off' : 'Turn cursors on'}
               className={cursorsOn ? '' : 'off'}
-              onClick={() =>
-                me
-                  .setAttributes({ cursors: cursorsOn ? 'off' : 'on' })
-                  .catch(() => setNotice('Could not change cursors. Please try again.'))
-              }
+              onClick={toggleCursors}
             />
             {canFloat && !pip && !onPage && (
               <IconButton
