@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
+import 'window.dart';
 
 /// Set when GitHub Actions builds the app. Without it there are no updates.
 const version = String.fromEnvironment('RAZA_VERSION');
@@ -13,46 +16,151 @@ final _fromStore = File('${File(Platform.resolvedExecutable).parent.path}/AppxMa
     .existsSync();
 const _releases = 'https://github.com/huzaifak08/raza/releases';
 
-/// Downloads the newest version in the background, from this project's releases on GitHub
-/// (.github/workflows/windows.yml). It is installed only when the person says so.
+const _storePage = 'ms-windows-store://pdp/?productid=9P3VDC75N1V5';
+
+/// Looks for a newer version each time the app opens, and after each call. It is installed only when
+/// the person says so (update_dialog.dart).
+///
+/// The version from our website gets it from this project's releases on GitHub
+/// (.github/workflows/windows.yml), and downloads it while the person decides. The version from the
+/// Store asks Windows, because Microsoft may still be checking what is on GitHub.
 class Updates extends ChangeNotifier {
-  File? _installer;
-  bool _busy = false;
-  bool get ready => _installer != null;
+  Updates({
+    this.current = version,
+    this.releases = _releases,
+    bool? fromStore,
+    bool? supported,
+    this.start = _start,
+  }) : fromStore = fromStore ?? _fromStore,
+       _supported = supported ?? Platform.isWindows;
+
+  final String current;
+  final String releases;
+  final bool fromStore;
+  final bool _supported;
+  final Future<void> Function(String program, List<String> arguments) start;
+
+  static Future<void> _start(String program, List<String> arguments) =>
+      Process.start(program, arguments, mode: ProcessStartMode.detached);
+
+  bool _checking = false;
+  bool _disposed = false;
+  String _hash = '';
+  Future<File?>? _download;
+
+  /// The newest version, if it is newer than this one. Empty when only the Store knows its number.
+  String? newest;
+
+  /// Whether the person was asked about it since the app was opened.
+  bool asked = false;
+
+  /// Waiting for the download, to install it right after.
+  bool installing = false;
+  int percent = 0;
+  bool failed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!_disposed) notifyListeners();
+  }
 
   Future<void> check() async {
-    if (version.isEmpty || !Platform.isWindows || _fromStore || _busy || ready) return;
-    _busy = true;
+    if (current.isEmpty || !_supported || _checking || installing) return;
+    _checking = true;
     try {
-      final response = await http
-          .get(Uri.parse('$_releases/latest/download/update.json'))
-          .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) return;
-      final news = jsonDecode(response.body);
-      if (news case {'version': final String newest, 'sha256': final String hash}
-          when isNewer(newest, version)) {
-        final setup = await http
-            .get(Uri.parse('$_releases/download/v$newest/raza-setup.exe'))
-            .timeout(const Duration(minutes: 10));
-        // A download that was cut off must not be installed.
-        if (setup.statusCode != 200 || '${sha256.convert(setup.bodyBytes)}' != hash) return;
-        final folder = await Directory.systemTemp.createTemp('raza-update-');
-        _installer = await File('${folder.path}/raza-setup.exe').writeAsBytes(setup.bodyBytes);
-        notifyListeners();
+      if (fromStore) {
+        if (newest == null && await AppWindow.hasStoreUpdate()) newest = '';
+      } else {
+        final response = await http
+            .get(Uri.parse('$releases/latest/download/update.json'))
+            .timeout(const Duration(seconds: 20));
+        if (response.statusCode != 200) return;
+        final news = jsonDecode(response.body);
+        if (news case {'version': final String version, 'sha256': final String hash}
+            when isNewer(version, newest ?? current)) {
+          newest = version;
+          _hash = hash;
+          asked = failed = false;
+          _download = _fetch(version, hash);
+        }
       }
+      if (newest != null) _changed();
     } on Exception catch (error) {
       debugPrint('No update: $error'); // offline, for example. Next time.
     } finally {
-      _busy = false;
+      _checking = false;
     }
   }
 
-  /// Closes the app. The installer starts the new one.
+  /// Nothing if it could not be downloaded.
+  Future<File?> _fetch(String version, String hash) async {
+    final client = http.Client();
+    try {
+      percent = 0;
+      final response = await client
+          .send(http.Request('GET', Uri.parse('$releases/download/v$version/raza-setup.exe')))
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) return null;
+      final bytes = BytesBuilder(copy: false);
+      // Gives up when nothing arrives any more, but not on slow internet.
+      await for (final part in response.stream.timeout(const Duration(seconds: 60))) {
+        bytes.add(part);
+        final now = bytes.length * 100 ~/ (response.contentLength ?? bytes.length);
+        if (now == percent) continue;
+        percent = now;
+        if (installing) _changed();
+      }
+      final setup = bytes.takeBytes();
+      // A download that was cut off must not be installed.
+      if ('${sha256.convert(setup)}' != hash) return null;
+      final folder = await Directory.systemTemp.createTemp('raza-update-');
+      return await File('${folder.path}/raza-setup.exe').writeAsBytes(setup);
+    } on Exception catch (error) {
+      debugPrint('Download failed: $error');
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Opens the Store, or closes the app and lets the installer start the new one.
   Future<void> install() async {
-    final installer = _installer;
-    if (installer == null) return;
-    await Process.start(installer.path, ['/SILENT'], mode: ProcessStartMode.detached);
-    exit(0);
+    final version = newest;
+    if (version == null || installing) return;
+    failed = false;
+    installing = true;
+    _changed();
+    try {
+      if (fromStore) {
+        await start('explorer.exe', [_storePage]);
+      } else {
+        final setup = await (_download ??= _fetch(version, _hash));
+        if (!installing) return; // changed their mind
+        if (setup == null) {
+          _download = null;
+          failed = true;
+        } else {
+          await start(setup.path, ['/SILENT']);
+          exit(0);
+        }
+      }
+    } on ProcessException catch (error) {
+      debugPrint('Could not start the update: $error');
+      failed = true;
+    }
+    installing = false;
+    _changed();
+  }
+
+  /// Nothing may close the app any more, because the person may be in a call soon.
+  void later() {
+    installing = false;
+    _changed();
   }
 }
 

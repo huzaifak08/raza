@@ -12,6 +12,7 @@ import 'pre_join.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'updates.dart';
+import 'window.dart';
 
 void main(List<String> arguments) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -114,6 +115,15 @@ class _RootState extends State<Root> {
 
   Future<void> _joinForTest() async {
     final options = widget.options;
+    if (_updates.fromStore) {
+      unawaited(
+        AppWindow.hasStoreUpdate().then(
+          (found) => options.log?.call({'event': 'store-update', 'found': found}),
+          onError: (Object error) =>
+              options.log?.call({'event': 'store-update', 'error': '$error'}),
+        ),
+      );
+    }
     await _join((
       name: options.name ?? 'Test',
       mic: false,

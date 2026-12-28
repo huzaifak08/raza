@@ -1,10 +1,20 @@
 #include "flutter_window.h"
 
 #include <flutter/standard_method_codec.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Services.Store.h>
 
 #include <optional>
+#include <string>
+#include <thread>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+// wparam: how many updates the Store has. lparam: why it could not say.
+constexpr UINT kStoreAnswer = WM_APP + 1;
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -32,6 +42,9 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), "raza/window",
       &flutter::StandardMethodCodec::GetInstance());
   window_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "hasStoreUpdate") {
+      return FindStoreUpdate(std::move(result));
+    }
     const bool* on = std::get_if<bool>(call.arguments());
     if (on && call.method_name() == "fullScreen") {
       SetFullScreen(*on);
@@ -83,7 +96,28 @@ void FlutterWindow::SetFullScreen(bool on) {
   full_screen_ = on;
 }
 
+void FlutterWindow::FindStoreUpdate(
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (store_result_) {
+    return result->Error("busy");
+  }
+  store_result_ = std::move(result);
+  std::thread([window = GetHandle()] {
+    WPARAM updates = 0;
+    LPARAM error = S_OK;
+    try {
+      winrt::init_apartment();
+      const auto store = winrt::Windows::Services::Store::StoreContext::GetDefault();
+      updates = store.GetAppAndOptionalStorePackageUpdatesAsync().get().Size();
+    } catch (const winrt::hresult_error& problem) {
+      error = problem.code();
+    }
+    PostMessage(window, kStoreAnswer, updates, error);
+  }).detach();
+}
+
 void FlutterWindow::OnDestroy() {
+  store_result_ = nullptr;
   window_channel_ = nullptr;
   cursor_overlay_ = nullptr;
   if (flutter_controller_) {
@@ -115,6 +149,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       limits->ptMinTrackSize = {MulDiv(760, dpi, 96), MulDiv(520, dpi, 96)};
       return 0;
     }
+    case kStoreAnswer:
+      if (const auto result = std::move(store_result_)) {
+        if (lparam == S_OK) {
+          result->Success(flutter::EncodableValue(wparam > 0));
+        } else {
+          result->Error("store", std::to_string(lparam));
+        }
+      }
+      return 0;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

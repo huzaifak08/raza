@@ -40,6 +40,10 @@ class FlutterWindow : public Win32Window {
   bool full_screen_ = false;
   WINDOWPLACEMENT before_full_screen_ = {sizeof(WINDOWPLACEMENT)};
   void SetFullScreen(bool on);
+
+  // Asks the Store in the background. MessageHandler passes the answer on.
+  void FindStoreUpdate(std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+  std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> store_result_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -116,6 +116,12 @@ test(async () => {
   )
   const { child, events } = await startApp(app, link, ['--camera'])
   try {
+    if (fromStore) {
+      // This machine did not get the app from the Store, so any answer will do.
+      const answer = await until('the Store answers', () => events().find((e) => e.event === 'store-update'))
+      console.log('store:', JSON.stringify(answer))
+      ok('asks the Store for updates')
+    }
     const camera = await until('the camera starts or fails', () => events().find((e) => /^camera/.test(e.event)))
     assert(camera.on, JSON.stringify(camera))
     await bina.waitForFunction(() => {

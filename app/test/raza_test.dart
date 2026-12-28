@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' show ConnectionQuality;
@@ -9,6 +11,7 @@ import 'package:raza/api.dart';
 import 'package:raza/call.dart';
 import 'package:raza/chat.dart';
 import 'package:raza/connection.dart';
+import 'package:raza/home.dart';
 import 'package:raza/invite.dart';
 import 'package:raza/main.dart';
 import 'package:raza/pointing.dart';
@@ -117,6 +120,94 @@ void main() {
     for (final (a, b) in [('0.2.9', '0.2.9'), ('0.2.8', '0.2.9'), ('x', '0.2.9'), ('1', '0.2.9')]) {
       expect(isNewer(a, b), isFalse, reason: '$a, $b');
     }
+  });
+
+  test('finds and downloads the newest version, but not a broken one', () async {
+    HttpOverrides.global = null; // the other tests block the network
+    final setup = List.filled(300000, 7);
+    var latest = '1.0.60';
+    var hash = '${sha256.convert(setup)}';
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) {
+      final path = request.uri.path;
+      if (path == '/latest/download/update.json') {
+        request.response.write(jsonEncode({'version': latest, 'sha256': hash}));
+      } else if (path == '/download/v$latest/raza-setup.exe') {
+        request.response.add(setup);
+      } else {
+        request.response.statusCode = 404;
+      }
+      request.response.close();
+    });
+    final started = <String>[];
+    Updates create(String current) => Updates(
+      current: current,
+      releases: 'http://localhost:${server.port}',
+      fromStore: false,
+      supported: true,
+      start: (program, arguments) async {
+        started.add(program);
+        throw ProcessException(program, arguments, 'Only a test'); // or it would end the test
+      },
+    );
+
+    final same = create('1.0.60');
+    await same.check();
+    expect(same.newest, isNull);
+
+    final old = create('1.0.54');
+    await old.check();
+    expect(old.newest, '1.0.60');
+    latest = '1.0.61'; // released while the app was open
+    await old.check();
+    expect(old.newest, '1.0.61');
+    await old.install();
+    expect(await File(started.single).readAsBytes(), setup);
+    await File(started.single).parent.delete(recursive: true);
+
+    hash = '0' * 64;
+    final broken = create('1.0.54');
+    await broken.check();
+    await broken.install();
+    expect((broken.failed, broken.installing, started.length), (true, false, 1));
+  });
+
+  testWidgets('asks to update once, and keeps a bar after Later', (tester) async {
+    final opened = <String>[];
+    final updates = Updates(
+      current: '1.0.54',
+      fromStore: true,
+      supported: true,
+      start: (program, arguments) async => opened.addAll(arguments),
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('raza/window'),
+      (_) async => true,
+    );
+    await tester.binding.setSurfaceSize(const Size(1400, 1200));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: razaTheme,
+        home: Home(updates: updates, onMeeting: (_) {}),
+      ),
+    );
+    expect(find.text('Update now'), findsNothing);
+    await updates.check();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Later'));
+    await tester.pumpAndSettle();
+    expect(find.text('Update now'), findsNothing);
+    await updates.check(); // after a call
+    await tester.pumpAndSettle();
+    expect(find.text('Update now'), findsNothing);
+
+    await tester.tap(find.text('Update'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Update now'));
+    await tester.pumpAndSettle();
+    expect(opened.single, startsWith('ms-windows-store://pdp/'));
+    expect(find.text('Update now'), findsNothing);
   });
 
   test('shows how long the meeting takes', () {

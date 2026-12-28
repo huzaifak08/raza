@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'theme.dart';
+import 'update_dialog.dart';
 import 'updates.dart';
 
 /// Start a meeting with the team password, or join one with its link.
@@ -22,10 +25,39 @@ class _HomeState extends State<Home> {
   bool _creating = false;
 
   @override
+  void initState() {
+    super.initState();
+    widget.updates.addListener(_askToUpdate);
+    _askToUpdate(); // it may have been found during a call
+  }
+
+  @override
   void dispose() {
+    widget.updates.removeListener(_askToUpdate);
     _link.dispose();
     _password.dispose();
     super.dispose();
+  }
+
+  /// Once each time the app is opened. After "Later", a bar stays on this page.
+  void _askToUpdate() {
+    final updates = widget.updates;
+    if (updates.newest == null || updates.asked) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !updates.asked) _showUpdate();
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _showUpdate() {
+    widget.updates.asked = true;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => UpdateDialog(widget.updates),
+      ),
+    );
   }
 
   void _join() {
@@ -57,7 +89,7 @@ class _HomeState extends State<Home> {
     child: Column(
       spacing: 20,
       children: [
-        _UpdateBar(widget.updates),
+        _UpdateBar(widget.updates, onUpdate: _showUpdate),
         const Text.rich(
           TextSpan(
             text: 'Meet, share and point at things ',
@@ -132,13 +164,14 @@ class _HomeState extends State<Home> {
 }
 
 class _UpdateBar extends StatelessWidget {
-  const _UpdateBar(this.updates);
+  const _UpdateBar(this.updates, {required this.onUpdate});
   final Updates updates;
+  final VoidCallback onUpdate;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: updates,
-    builder: (context, _) => updates.ready
+    builder: (context, _) => updates.newest != null
         ? Container(
             padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
             decoration: BoxDecoration(
@@ -150,8 +183,8 @@ class _UpdateBar extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: 16,
               children: [
-                const Text('A new version of Raza is ready.'),
-                FilledButton(onPressed: updates.install, child: const Text('Restart to update')),
+                const Text('A new version of Raza is available.'),
+                FilledButton(onPressed: onUpdate, child: const Text('Update')),
               ],
             ),
           )
