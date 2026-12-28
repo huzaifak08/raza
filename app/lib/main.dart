@@ -27,6 +27,7 @@ class Options {
     this.share = false,
     this.camera = false,
     this.inVideo = false,
+    this.pretend,
     this.logFile,
   });
 
@@ -39,6 +40,7 @@ class Options {
       link: value('link'),
       name: value('name'),
       logFile: value('log'),
+      pretend: value('pretend-version'),
       share: arguments.contains('--share'),
       camera: arguments.contains('--camera'),
       inVideo: arguments.contains('--cursors-in-video'),
@@ -51,6 +53,9 @@ class Options {
   final bool camera;
   final bool inVideo;
   final String? logFile;
+
+  /// An older version, to test updating.
+  final String? pretend;
 
   void Function(Map<String, Object?>)? get log {
     final path = logFile;
@@ -88,7 +93,7 @@ class Root extends StatefulWidget {
 
 class _RootState extends State<Root> {
   final _settings = Settings.load();
-  final _updates = Updates();
+  late final _updates = Updates(current: widget.options.pretend ?? version);
   MeetingLink? _link;
   Meeting? _meeting;
 

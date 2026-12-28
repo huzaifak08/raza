@@ -2,7 +2,7 @@
 // screen, pointing at it with the real mouse, full screen, chat, and updating over a running app.
 // Usage: node app/e2e/features.cjs <raza-setup.exe or signed raza-store.msix> <livekit-server.exe>, from the repository root, with
 // `dist` built, Playwright installed and OBS's virtual camera registered.
-const { execFileSync, execSync } = require('node:child_process')
+const { execFileSync, execSync, spawn } = require('node:child_process')
 const assert = require('node:assert')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -65,6 +65,38 @@ async function installAndUpdate() {
   await until('it opens again', running)
   ok('installs, updates and opens')
   await sleep(2000)
+  execSync('taskkill /F /IM raza.exe')
+  await updateFromTheApp()
+  execFileSync(setup, ['/SILENT']) // back to the version to test
+  await sleep(4000)
+  execSync('taskkill /F /IM raza.exe')
+}
+
+/** Presses "Update now". That installs the newest release, which is older than the version to test. */
+async function updateFromTheApp() {
+  const { version } = await (
+    await fetch('https://github.com/huzaifak08/raza/releases/latest/download/update.json')
+  ).json()
+  const installed = () => powershell(`(Get-Item '${app}').VersionInfo.ProductVersion`)
+  assert.notStrictEqual(installed(), version)
+  spawn(app, ['--pretend-version=1.0.1'], { detached: true, stdio: 'ignore' }).unref()
+  await until('the app opens', running)
+  await sleep(8000)
+  picture('update')
+  const { left, top, right, bottom } = place()
+  click((left + right) / 2 + 124, (top + bottom) / 2 + 65)
+  const updated = () => {
+    try {
+      return installed().startsWith(version)
+    } catch {
+      return false // the installer is replacing it right now
+    }
+  }
+  await until('the new version is installed', updated, 120_000)
+  await until('the new version opens', running)
+  await sleep(4000)
+  picture('updated')
+  ok(`the app updates itself to ${version}`)
   execSync('taskkill /F /IM raza.exe')
 }
 

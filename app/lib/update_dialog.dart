@@ -61,7 +61,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
                       : 'Could not download it. Check your internet and try again.',
                 ),
               if (_updates.installing && !_updates.fromStore) ...[
-                LinearProgressIndicator(value: _updates.percent / 100),
+                LinearProgressIndicator(
+                  value: _updates.percent / 100,
+                  backgroundColor: Look.line,
+                  borderRadius: BorderRadius.circular(4),
+                ),
                 Text('Downloading… ${_updates.percent}%', style: smallMuted),
               ],
               Row(
