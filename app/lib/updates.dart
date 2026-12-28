@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -18,8 +19,10 @@ const _releases = 'https://github.com/huzaifak08/raza/releases';
 
 const _storePage = 'ms-windows-store://pdp/?productid=9P3VDC75N1V5';
 
-/// Looks for a newer version each time the app opens, and after each call. It is installed only when
-/// the person says so (update_dialog.dart).
+enum CheckResult { found, upToDate, failed }
+
+/// Looks for a newer version each time the app opens, and after each call, and when the person
+/// asks for it. It is installed only when they say so (update_dialog.dart).
 ///
 /// The version from our website gets it from this project's releases on GitHub
 /// (.github/workflows/windows.yml), and downloads it while the person decides. The version from the
@@ -43,7 +46,7 @@ class Updates extends ChangeNotifier {
   static Future<void> _start(String program, List<String> arguments) =>
       Process.start(program, arguments, mode: ProcessStartMode.detached);
 
-  bool _checking = false;
+  Future<CheckResult>? _check;
   bool _disposed = false;
   String _hash = '';
   Future<File?>? _download;
@@ -59,6 +62,12 @@ class Updates extends ChangeNotifier {
   int percent = 0;
   bool failed = false;
 
+  /// What to do now, when the Store did not close this older version.
+  String note = '';
+
+  /// Without this, there is nothing to look for, for example while developing.
+  bool get possible => current.isNotEmpty && _supported;
+
   @override
   void dispose() {
     _disposed = true;
@@ -69,9 +78,11 @@ class Updates extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> check() async {
-    if (current.isEmpty || !_supported || _checking || installing) return;
-    _checking = true;
+  Future<CheckResult> check() => _check ??= _look().whenComplete(() => _check = null);
+
+  Future<CheckResult> _look() async {
+    if (!possible) return CheckResult.failed;
+    if (installing) return CheckResult.found;
     try {
       if (fromStore) {
         if (newest == null && await AppWindow.hasStoreUpdate()) newest = '';
@@ -79,7 +90,7 @@ class Updates extends ChangeNotifier {
         final response = await http
             .get(Uri.parse('$releases/latest/download/update.json'))
             .timeout(const Duration(seconds: 20));
-        if (response.statusCode != 200) return;
+        if (response.statusCode != 200) return CheckResult.failed;
         final news = jsonDecode(response.body);
         if (news case {'version': final String version, 'sha256': final String hash}
             when isNewer(version, newest ?? current)) {
@@ -89,11 +100,12 @@ class Updates extends ChangeNotifier {
           _download = _fetch(version, hash);
         }
       }
-      if (newest != null) _changed();
+      if (newest == null) return CheckResult.upToDate;
+      _changed();
+      return CheckResult.found;
     } on Exception catch (error) {
       debugPrint('No update: $error'); // offline, for example. Next time.
-    } finally {
-      _checking = false;
+      return CheckResult.failed;
     }
   }
 
@@ -128,16 +140,17 @@ class Updates extends ChangeNotifier {
     }
   }
 
-  /// Opens the Store, or closes the app and lets the installer start the new one.
+  /// Closes the app and lets the installer or the Store replace it.
   Future<void> install() async {
     final version = newest;
     if (version == null || installing) return;
     failed = false;
+    note = '';
     installing = true;
     _changed();
     try {
       if (fromStore) {
-        await start('explorer.exe', [_storePage]);
+        await _installFromStore();
       } else {
         final setup = await (_download ??= _fetch(version, _hash));
         if (!installing) return; // changed their mind
@@ -157,8 +170,30 @@ class Updates extends ChangeNotifier {
     _changed();
   }
 
+  Future<void> _installFromStore() async {
+    percent = 0;
+    var result = StoreInstall.failed;
+    try {
+      result = await AppWindow.installStoreUpdate((now) {
+        percent = now;
+        _changed();
+      });
+    } on Exception catch (error) {
+      debugPrint('The Store could not install it: $error');
+    }
+    if (!installing) return; // changed their mind
+    if (result == StoreInstall.done) note = 'It is installed. Close Raza and open it again.';
+    if (result == StoreInstall.failed) {
+      await start('explorer.exe', [_storePage]);
+      note = 'The Microsoft Store opens. Press Update there.';
+    }
+  }
+
   /// Nothing may close the app any more, because the person may be in a call soon.
   void later() {
+    if (installing && fromStore) {
+      unawaited(AppWindow.cancelStoreUpdate().catchError((_) {}));
+    }
     installing = false;
     _changed();
   }

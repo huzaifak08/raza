@@ -44,6 +44,9 @@ class FlutterWindow : public Win32Window {
   // Asks the Store in the background. MessageHandler passes the answer on.
   void FindStoreUpdate(std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> store_result_;
+
+  // Waits until the Store has installed an update, which normally closes the app.
+  std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> install_result_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

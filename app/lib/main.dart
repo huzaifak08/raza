@@ -11,6 +11,7 @@ import 'meeting.dart';
 import 'pre_join.dart';
 import 'settings.dart';
 import 'theme.dart';
+import 'update_dialog.dart';
 import 'updates.dart';
 import 'window.dart';
 
@@ -128,6 +129,14 @@ class _RootState extends State<Root> {
               options.log?.call({'event': 'store-update', 'error': '$error'}),
         ),
       );
+      // There is none on a test machine, so this only shows that asking for it works.
+      unawaited(
+        AppWindow.installStoreUpdate((_) {}).then(
+          (result) => options.log?.call({'event': 'store-install', 'result': result.name}),
+          onError: (Object error) =>
+              options.log?.call({'event': 'store-install', 'error': '$error'}),
+        ),
+      );
     }
     await _join((
       name: options.name ?? 'Test',
@@ -175,6 +184,20 @@ class _RootState extends State<Root> {
   @override
   Widget build(BuildContext context) {
     if (_meeting case final meeting?) return CallView(meeting: meeting, settings: _settings);
+    return Stack(
+      children: [
+        _page(),
+        // Not during a call, because updating closes the app.
+        Positioned(
+          top: 16,
+          right: 20,
+          child: Material(type: MaterialType.transparency, child: UpdateButton(_updates)),
+        ),
+      ],
+    );
+  }
+
+  Widget _page() {
     if (_message case final message?) {
       return RazaPage(
         onHome: _goHome,

@@ -69,6 +69,10 @@ async function installAndUpdate() {
   await updateFromTheApp()
   execFileSync(setup, ['/SILENT']) // back to the version to test
   await sleep(4000)
+  const { right, top } = place()
+  click(right - 48, top + 67) // the icon in the corner
+  await sleep(2500)
+  picture('check-for-updates')
   execSync('taskkill /F /IM raza.exe')
 }
 
@@ -153,6 +157,10 @@ test(async () => {
       const answer = await until('the Store answers', () => events().find((e) => e.event === 'store-update'))
       console.log('store:', JSON.stringify(answer))
       ok('asks the Store for updates')
+      const install = await until('the Store answers', () => events().find((e) => e.event === 'store-install'))
+      console.log('store:', JSON.stringify(install))
+      assert.equal(install.result, 'failed') // nothing to install, and no crash or error
+      ok('asks the Store to install them')
     }
     const camera = await until('the camera starts or fails', () => events().find((e) => /^camera/.test(e.event)))
     assert(camera.on, JSON.stringify(camera))

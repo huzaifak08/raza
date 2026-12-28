@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,6 +22,7 @@ import 'package:raza/settings.dart';
 import 'package:raza/upload_speed.dart';
 import 'package:raza/shared_screen.dart';
 import 'package:raza/theme.dart';
+import 'package:raza/update_dialog.dart';
 import 'package:raza/updates.dart';
 
 void main() {
@@ -153,7 +155,7 @@ void main() {
     );
 
     final same = create('1.0.60');
-    await same.check();
+    expect(await same.check(), CheckResult.upToDate);
     expect(same.newest, isNull);
 
     final old = create('1.0.54');
@@ -173,7 +175,7 @@ void main() {
     expect((broken.failed, broken.installing, started.length), (true, false, 1));
   });
 
-  testWidgets('asks to update once, and keeps a bar after Later', (tester) async {
+  testWidgets('asks to update once, and keeps a button after Later', (tester) async {
     final opened = <String>[];
     final updates = Updates(
       current: '1.0.54',
@@ -181,23 +183,46 @@ void main() {
       supported: true,
       start: (program, arguments) async => opened.addAll(arguments),
     );
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('raza/window'),
-      (_) async => true,
-    );
+    var inStore = false;
+    var cancelled = false;
+    var installation = Completer<int>();
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('raza/window');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'hasStoreUpdate') return inStore;
+      if (call.method == 'installStoreUpdate') return installation.future;
+      if (call.method == 'cancelStoreUpdate') cancelled = true;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.binding.setSurfaceSize(const Size(1400, 1200));
     await tester.pumpWidget(
       MaterialApp(
         theme: razaTheme,
-        home: Home(updates: updates, onMeeting: (_) {}),
+        home: Column(
+          children: [
+            Material(child: UpdateButton(updates)),
+            Expanded(
+              child: Home(updates: updates, onMeeting: (_) {}),
+            ),
+          ],
+        ),
       ),
     );
-    expect(find.text('Update now'), findsNothing);
-    await updates.check();
+
+    // The icon is always there, and answers when there is nothing new.
+    await tester.tap(find.byTooltip('Check for updates'));
     await tester.pumpAndSettle();
+    expect(find.text('You have the newest version.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.text('You have the newest version.'), findsNothing);
+
+    inStore = true;
+    await tester.tap(find.byTooltip('Check for updates'));
+    await tester.pumpAndSettle();
+    expect(find.text('Update now'), findsOneWidget); // one pop-up, not two
     await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
-    expect(find.text('Update now'), findsNothing);
     await updates.check(); // after a call
     await tester.pumpAndSettle();
     expect(find.text('Update now'), findsNothing);
@@ -205,9 +230,31 @@ void main() {
     await tester.tap(find.text('Update'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Update now'));
+    await tester.pump();
+    expect(find.text('Waiting for Windows…'), findsOneWidget);
+    await messenger.handlePlatformMessage(
+      'raza/window',
+      const StandardMethodCodec().encodeMethodCall(const MethodCall('storeProgress', 40)),
+      (_) {},
+    );
+    await tester.pump();
+    expect(find.text('Downloading… 40%'), findsOneWidget);
+    installation.complete(4); // said no to Windows
+    await tester.pumpAndSettle();
+    expect((opened.length, updates.installing), (0, false));
+
+    installation = Completer()..complete(5);
+    await tester.tap(find.text('Update now'));
     await tester.pumpAndSettle();
     expect(opened.single, startsWith('ms-windows-store://pdp/'));
-    expect(find.text('Update now'), findsNothing);
+    expect(find.textContaining('Press Update there'), findsOneWidget);
+
+    installation = Completer();
+    await tester.tap(find.text('Update now'));
+    await tester.pump();
+    await tester.tap(find.text('Later'));
+    await tester.pumpAndSettle();
+    expect((cancelled, updates.installing), (true, false));
   });
 
   test('shows how long the meeting takes', () {

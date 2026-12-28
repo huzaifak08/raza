@@ -1,6 +1,7 @@
 #include "flutter_window.h"
 
 #include <flutter/standard_method_codec.h>
+#include <shobjidl_core.h>  // before winrt, so that it knows classic COM
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Services.Store.h>
@@ -14,6 +15,45 @@
 namespace {
 // wparam: how many updates the Store has. lparam: why it could not say.
 constexpr UINT kStoreAnswer = WM_APP + 1;
+// wparam: percent.
+constexpr UINT kStoreProgress = WM_APP + 2;
+// wparam: a StorePackageUpdateState. lparam: why it could not even start.
+constexpr UINT kStoreInstalled = WM_APP + 3;
+
+namespace store = winrt::Windows::Services::Store;
+
+// The running installation, to cancel it.
+winrt::Windows::Foundation::IAsyncInfo store_install{nullptr};
+
+// Has to start on the window's own thread, and co_await comes back to it.
+winrt::fire_and_forget InstallStoreUpdate(HWND window) {
+  WPARAM state = static_cast<WPARAM>(store::StorePackageUpdateState::OtherError);
+  LPARAM error = S_OK;
+  try {
+    const auto context = store::StoreContext::GetDefault();
+    winrt::check_hresult(context.as<IInitializeWithWindow>()->Initialize(window));
+    const auto updates = co_await context.GetAppAndOptionalStorePackageUpdatesAsync();
+    if (updates.Size() > 0) {
+      // Opens the app again afterwards, if Windows allows it.
+      RegisterApplicationRestart(nullptr, RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT);
+      const auto install = context.RequestDownloadAndInstallStorePackageUpdatesAsync(updates);
+      store_install = install;
+      install.Progress([window](const auto&, const store::StorePackageUpdateStatus& status) {
+        PostMessage(window, kStoreProgress,
+                    static_cast<WPARAM>(status.PackageDownloadProgress * 100), 0);
+      });
+      const auto result = co_await install;
+      state = static_cast<WPARAM>(result.OverallState());
+    }
+  } catch (const winrt::hresult_canceled&) {
+    state = static_cast<WPARAM>(store::StorePackageUpdateState::Canceled);
+  } catch (const winrt::hresult_error& problem) {
+    error = problem.code();
+  }
+  store_install = nullptr;
+  UnregisterApplicationRestart();
+  PostMessage(window, kStoreInstalled, state, error);
+}
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -44,6 +84,20 @@ bool FlutterWindow::OnCreate() {
   window_channel_->SetMethodCallHandler([this](const auto& call, auto result) {
     if (call.method_name() == "hasStoreUpdate") {
       return FindStoreUpdate(std::move(result));
+    }
+    if (call.method_name() == "installStoreUpdate") {
+      if (install_result_) {
+        return result->Error("busy");
+      }
+      install_result_ = std::move(result);
+      InstallStoreUpdate(GetHandle());
+      return;
+    }
+    if (call.method_name() == "cancelStoreUpdate") {
+      if (store_install) {
+        store_install.Cancel();
+      }
+      return result->Success();
     }
     const bool* on = std::get_if<bool>(call.arguments());
     if (on && call.method_name() == "fullScreen") {
@@ -107,8 +161,8 @@ void FlutterWindow::FindStoreUpdate(
     LPARAM error = S_OK;
     try {
       winrt::init_apartment();
-      const auto store = winrt::Windows::Services::Store::StoreContext::GetDefault();
-      updates = store.GetAppAndOptionalStorePackageUpdatesAsync().get().Size();
+      const auto context = store::StoreContext::GetDefault();
+      updates = context.GetAppAndOptionalStorePackageUpdatesAsync().get().Size();
     } catch (const winrt::hresult_error& problem) {
       error = problem.code();
     }
@@ -118,6 +172,8 @@ void FlutterWindow::FindStoreUpdate(
 
 void FlutterWindow::OnDestroy() {
   store_result_ = nullptr;
+  install_result_ = nullptr;
+  store_install = nullptr;
   window_channel_ = nullptr;
   cursor_overlay_ = nullptr;
   if (flutter_controller_) {
@@ -153,6 +209,22 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       if (const auto result = std::move(store_result_)) {
         if (lparam == S_OK) {
           result->Success(flutter::EncodableValue(wparam > 0));
+        } else {
+          result->Error("store", std::to_string(lparam));
+        }
+      }
+      return 0;
+    case kStoreProgress:
+      if (install_result_ && window_channel_) {
+        window_channel_->InvokeMethod(
+            "storeProgress",
+            std::make_unique<flutter::EncodableValue>(static_cast<int32_t>(wparam)));
+      }
+      return 0;
+    case kStoreInstalled:
+      if (const auto result = std::move(install_result_)) {
+        if (lparam == S_OK) {
+          result->Success(flutter::EncodableValue(static_cast<int32_t>(wparam)));
         } else {
           result->Error("store", std::to_string(lparam));
         }

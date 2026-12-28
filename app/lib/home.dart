@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
@@ -39,25 +37,14 @@ class _HomeState extends State<Home> {
     super.dispose();
   }
 
-  /// Once each time the app is opened. After "Later", a bar stays on this page.
+  /// Once each time the app is opened. After "Later", the button in the corner stays.
   void _askToUpdate() {
     final updates = widget.updates;
     if (updates.newest == null || updates.asked) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !updates.asked) _showUpdate();
+      if (mounted && !updates.asked) showUpdate(context, updates);
     });
     WidgetsBinding.instance.scheduleFrame();
-  }
-
-  void _showUpdate() {
-    widget.updates.asked = true;
-    unawaited(
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => UpdateDialog(widget.updates),
-      ),
-    );
   }
 
   void _join() {
@@ -89,7 +76,6 @@ class _HomeState extends State<Home> {
     child: Column(
       spacing: 20,
       children: [
-        _UpdateBar(widget.updates, onUpdate: _showUpdate),
         const Text.rich(
           TextSpan(
             text: 'Meet, share and point at things ',
@@ -160,34 +146,5 @@ class _HomeState extends State<Home> {
           const Text('Version $version', style: TextStyle(fontSize: 12, color: Look.muted)),
       ],
     ),
-  );
-}
-
-class _UpdateBar extends StatelessWidget {
-  const _UpdateBar(this.updates, {required this.onUpdate});
-  final Updates updates;
-  final VoidCallback onUpdate;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: updates,
-    builder: (context, _) => updates.newest != null
-        ? Container(
-            padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
-            decoration: BoxDecoration(
-              color: Look.panel,
-              borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: Look.line),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 16,
-              children: [
-                const Text('A new version of Raza is available.'),
-                FilledButton(onPressed: onUpdate, child: const Text('Update')),
-              ],
-            ),
-          )
-        : const SizedBox.shrink(),
   );
 }
