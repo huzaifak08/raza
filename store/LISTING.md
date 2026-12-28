@@ -3,6 +3,22 @@
 Everything to fill in at https://chrome.google.com/webstore/devconsole. Upload `raza-cursors.zip`,
 made with `npm run pack:extension`.
 
+## Automatic uploads
+
+A push to main that changes `extension/` sends the new version for review
+(`.github/workflows/chrome-store.yml`), if `version` in `extension/manifest.json` was raised. While
+an earlier version is in review, it fails and says so: start it again by hand after that. The texts
+below are not sent. When they change, paste them in the dashboard before pushing the new version.
+
+Started by hand with "only check", it sends nothing and shows how far each version is.
+
+It needs two secrets in GitHub:
+
+- `CHROME_SERVICE_ACCOUNT`: the JSON key of a Google Cloud service account, in a project where the
+  Chrome Web Store API is enabled. Its address must be entered in the dashboard, under Settings of
+  the publisher that owns the extension
+- `CHROME_PUBLISHER_ID`: that publisher's ID, from the same page
+
 ## Store listing
 
 **Title and summary** come from `extension/manifest.json`.

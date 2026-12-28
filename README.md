@@ -34,8 +34,8 @@ Install it from the
 To try changes, remove that one, open `chrome://extensions`, turn on **Developer mode**, click
 **Load unpacked** and choose the `extension` folder. After a change, press the reload arrow on its card.
 
-To publish an update, raise the version in `extension/manifest.json`, run
-`npm run pack:extension` and follow `store/LISTING.md`. Remove the unpacked copy before installing the
+To publish an update, raise the version in `extension/manifest.json` and push to main. GitHub sends it to
+the Chrome Web Store (`store/LISTING.md`). Remove the unpacked copy before installing the
 one from the store.
 
 It can access all pages because Chrome has to let it draw on whichever tab is shared. While you

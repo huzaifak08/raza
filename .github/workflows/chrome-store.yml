@@ -1,0 +1,52 @@
+name: Chrome Web Store
+
+# Sends a new version of the extension to the Chrome Web Store for review. A version that the store
+# has already is not sent again, so raise it in extension/manifest.json. The store's texts are not
+# sent. Runs only for main, so outside code cannot reach the secrets. See store/LISTING.md.
+on:
+  push:
+    branches: [main]
+    paths: ['extension/**']
+  workflow_dispatch:
+    inputs:
+      only_check:
+        description: Send nothing, only check the sign-in and how far each version is
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chrome-store
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - run: npm run pack:extension
+
+      - name: Send to the store
+        env:
+          CHROME_SERVICE_ACCOUNT: ${{ secrets.CHROME_SERVICE_ACCOUNT }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          ONLY_CHECK: ${{ inputs.only_check }}
+        run: |
+          if [ -z "$CHROME_SERVICE_ACCOUNT" ] || [ -z "$CHROME_PUBLISHER_ID" ]; then
+            echo "::warning::Nothing was sent: the secrets are not set up yet. See store/LISTING.md."
+            exit 0
+          fi
+          args=()
+          if [ "$ONLY_CHECK" = true ]; then args+=(--check); fi
+          node store/chrome.mjs "${args[@]}"
