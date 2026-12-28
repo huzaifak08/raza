@@ -14,6 +14,17 @@ export type ToolbarActions = Record<'mic' | 'cursors' | 'stop' | 'chat', () => v
 const send = (call: ToolbarCall | null) =>
   window.postMessage({ from: 'raza-page', type: 'call', call }, window.location.origin)
 
+/**
+ * A short message for whatever page the person is looking at, because Raza may be in another tab.
+ * With `endsAt` it counts down and offers Stay and Leave. extension/overlay.js shows it.
+ */
+export const sendNotice = (text: string, endsAt?: number) =>
+  window.postMessage({ from: 'raza-page', type: 'notice', text, endsAt }, window.location.origin)
+
+/** Takes away the notice with the countdown. */
+export const endCountdown = () =>
+  window.postMessage({ from: 'raza-page', type: 'notice' }, window.location.origin)
+
 /** Lets the presenter control the call from any tab, with the optional Chrome extension. */
 export function useToolbar(call: ToolbarCall, actions: ToolbarActions) {
   const latest = useRef({ call, actions })

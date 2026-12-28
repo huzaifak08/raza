@@ -9,6 +9,7 @@
   if (someoneAlive()) return
   if (flags.razaExtension && flags.razaExtension !== chrome.runtime.id) return
   flags.razaExtension = chrome.runtime.id
+  flags.razaExtensionVersion = chrome.runtime.getManifest().version
 
   let port
   let keepAlive
@@ -19,6 +20,7 @@
   let call // what the toolbar button shows, or nothing outside a call
   let badge = ''
   let badgeTimer
+  let countdown
   const popups = new Set()
 
   const toPage = (message) =>
@@ -85,6 +87,18 @@
     }
   }
 
+  /** Shows a message on the page the person is looking at, or without text, ends the countdown. */
+  function onNotice({ text, endsAt }) {
+    clearInterval(countdown)
+    const show = () => {
+      if (!isAlive()) return clearInterval(countdown)
+      chrome.runtime.sendMessage({ type: 'notice', text, endsAt }).catch(() => {})
+    }
+    show()
+    // Again every second, so that it follows the person to other tabs. See overlay.js.
+    if (endsAt) countdown = setInterval(show, 1000)
+  }
+
   function command(name) {
     if (call) toPage({ type: 'command', command: name })
     return !!call
@@ -110,8 +124,12 @@
     window.removeEventListener('message', onMessage)
     window.removeEventListener('pagehide', onHide)
     clearTimeout(badgeTimer)
+    clearInterval(countdown)
     // After an update, the new version may have started here already.
-    if (!someoneAlive()) delete flags.razaExtension
+    if (!someoneAlive()) {
+      delete flags.razaExtension
+      delete flags.razaExtensionVersion
+    }
     toPage({ type: 'shown', shown: false }) // Raza draws the cursors itself again
   }
 
@@ -120,10 +138,14 @@
     if (!isAlive()) return retire()
     if (data.type === 'call') {
       onCall(data.call)
+    } else if (data.type === 'notice') {
+      onNotice(data)
     } else if (data.type === 'start') {
       startMessage = data
       clearInterval(keepAlive)
-      keepAlive = setInterval(() => port?.postMessage({ type: 'ping' }), 20_000)
+      // On a shared screen, it also makes background.js check which window is in use.
+      const every = data.mode === 'screen' ? 1000 : 20_000
+      keepAlive = setInterval(() => port?.postMessage({ type: 'ping' }), every)
       start()
     } else if (data.type === 'stop') {
       stop()
@@ -136,6 +158,7 @@
   window.addEventListener('message', onMessage)
   function onHide() {
     stop()
+    clearInterval(countdown)
     if (isAlive()) onCall(null)
   }
   window.addEventListener('pagehide', onHide)

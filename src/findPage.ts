@@ -9,10 +9,13 @@ export type PageSize = {
   height: number
   withoutScrollbars: [number, number]
   device: [number, number]
+  /** Where the second code ends. Older extensions always show it at the bottom. */
+  markBottom?: number
 }
 export type MarkedWindow = { code: number; windowId: number; size: PageSize }
 
 const CELLS = 5
+const CODE_WIDTH = 8 * CELLS // in the page's own pixels
 const GIVE_UP_AFTER = 2500
 
 // Chrome only, like the extension itself, so TypeScript does not know it.
@@ -56,12 +59,26 @@ function findMarks({ data, width, height }: ImageData, windows: MarkedWindow[]) 
   }
   for (const { code, windowId, size } of windows) {
     const own = matches.filter((m) => m.code === code)
-    const [first, last] = [own[0], own.at(-1)]
-    if (!first || !last || last.left <= first.left || last.row - first.row < 50) continue
-    // The two codes sit in opposite corners, so they give the page's position and its scale.
-    const scaleX = (last.right - first.left) / size.withoutScrollbars[0]
-    const scaleY = (last.row + 1 - first.row) / size.withoutScrollbars[1]
-    if (Math.abs(scaleX / scaleY - 1) > 0.05) continue
+    // The two codes sit left and right, at known heights, so they give the page's position and
+    // its scale. Raza's own preview can show a smaller copy of them, so take the largest pair.
+    let best: { first: Match; scaleX: number; scaleY: number } | undefined
+    for (const first of own) {
+      for (const last of own) {
+        if (last.left <= first.left || last.row - first.row < 50) continue
+        const scaleX = (last.right - first.left) / size.withoutScrollbars[0]
+        const scaleY = (last.row + 1 - first.row) / (size.markBottom ?? size.withoutScrollbars[1])
+        if (Math.abs(scaleX / scaleY - 1) > 0.05) continue
+        const expected = CODE_WIDTH * scaleX
+        const fits = [first, last].every(
+          ({ left, right }) => Math.abs(right - left - expected) < 3 + expected / 5,
+        )
+        if (fits && (!best || scaleX + scaleY > best.scaleX + best.scaleY)) {
+          best = { first, scaleX, scaleY }
+        }
+      }
+    }
+    if (!best) continue
+    const { first, scaleX, scaleY } = best
     const box: Box = {
       x: first.left / width,
       y: first.row / height,

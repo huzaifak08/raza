@@ -44,6 +44,7 @@ import SharedScreen from './SharedScreen.tsx'
 import { useChat } from './useChat.ts'
 import { useFullScreen } from './useFullScreen.ts'
 import { useRoom } from './useRoom.ts'
+import { useNotices } from './useNotices.ts'
 import { useToolbar } from './useToolbar.ts'
 import { useOverlay, type OverlayProblem } from './useOverlay.ts'
 import { useWakeLock } from './useWakeLock.ts'
@@ -55,7 +56,7 @@ const PHONE_SCREEN = { width: 1920, height: 1920, frameRate: 15 }
 
 const PROBLEMS: Record<OverlayProblem, ReactNode> = {
   screen:
-    'You are sharing your entire screen. To see them on the page, share a Chrome tab or Chrome window instead.',
+    'To see them on Chrome pages while you share your entire screen, you need version 1.4 of the Raza cursors extension. Chrome updates it by itself.',
   'no-extension': (
     <>
       To see them on the page, <a href={EXTENSION} target="_blank" rel="noreferrer">install the Raza cursors extension</a>.
@@ -75,6 +76,7 @@ export default function Call(props: {
   useRoom(room)
   useWakeLock()
   useSpeed(room)
+  useNotices(room)
   const chat = useChat(room)
   const me = room.localParticipant
   const [notice, setNotice] = useState('')
@@ -125,10 +127,12 @@ export default function Call(props: {
   const { onPage, problem, skippedPage } = useOverlay(room, mine && cursorsOn ? sharedTrack : undefined)
 
   // The floating preview only makes sense while presenting, and not when the cursors are already on
-  // the shared page itself.
+  // the shared page itself. With an entire screen, it stays for the times when another app is in use.
+  const wholeScreen = sharedTrack?.getSettings().displaySurface === 'monitor'
+  const previewHelps = !onPage || wholeScreen
   useEffect(() => {
-    if (onPage || (!mine && !sharing)) pip?.close()
-  }, [mine, sharing, onPage, pip])
+    if (!previewHelps || (!mine && !sharing)) pip?.close()
+  }, [mine, sharing, previewHelps, pip])
   useEffect(() => () => pip?.close(), [pip])
 
   async function toggle(device: 'camera' | 'microphone') {
@@ -327,7 +331,7 @@ export default function Call(props: {
               className={cursorsOn ? '' : 'off'}
               onClick={toggleCursors}
             />
-            {canFloat && !pip && !onPage && (
+            {canFloat && !pip && previewHelps && (
               <IconButton
                 icon={mdiPictureInPictureBottomRight}
                 label="Float preview"

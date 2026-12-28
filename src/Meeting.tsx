@@ -9,6 +9,7 @@ import { errorText, joinMeeting } from './api.ts'
 import Call from './Call.tsx'
 import Page from './Page.tsx'
 import PreJoin, { type Choices } from './PreJoin.tsx'
+import { sendNotice } from './useToolbar.ts'
 
 type Phase =
   | { name: 'prejoin' }
@@ -41,8 +42,9 @@ export default function Meeting({ id }: { id: string }) {
     room.once(RoomEvent.Disconnected, (reason) => {
       const message = aloneTooLong.current
         ? 'You were alone, so you left the meeting automatically.'
-        : reason === undefined ? undefined : LEFT_MESSAGES[reason]
-      setPhase({ name: 'left', message: message ?? 'You lost connection to the meeting.' })
+        : (reason === undefined ? undefined : LEFT_MESSAGES[reason]) ?? 'You lost connection to the meeting.'
+      if (aloneTooLong.current || reason !== DisconnectReason.CLIENT_INITIATED) sendNotice(message)
+      setPhase({ name: 'left', message })
     })
     aloneTooLong.current = false
     setPhase({ name: 'call', room, choices })

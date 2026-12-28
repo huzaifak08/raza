@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { RoomEvent, type Participant, type Room } from 'livekit-client'
-import { hasExtension, useExtension } from './extension.ts'
+import { canDrawOnScreen, hasExtension, useExtension } from './extension.ts'
 import { findPage, type Box, type PageSize } from './findPage.ts'
 import { colourOf } from './media.ts'
 import { POINTING_TOPIC, readPointing, type Pointing } from './pointing.ts'
@@ -9,6 +9,8 @@ import { POINTING_TOPIC, readPointing, type Pointing } from './pointing.ts'
 
 /** Loading another page or switching tabs takes a moment. Do not switch back and forth for that. */
 const GONE_AFTER = 3000
+/** When the entire screen is shared, the presenter also goes to other apps, where nothing is drawn. */
+const GONE_FROM_SCREEN_AFTER = 1000
 
 /** The first look can fail while a window is opening, closing or being resized. */
 const TRIES = 3
@@ -47,7 +49,9 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
     if (!shared || !installed) return
     const track = shared as SharedTrack
     const surface = track.getSettings().displaySurface
-    const mode = surface === 'browser' ? 'tab' : surface === 'window' ? 'window' : undefined
+    // On an entire screen, the extension draws on the Chrome window in use, which is never covered.
+    const onScreen = surface === 'monitor' && canDrawOnScreen()
+    const mode = surface === 'browser' ? 'tab' : surface === 'window' ? 'window' : onScreen ? 'screen' : undefined
     if (!mode) return
 
     let stopped = false
@@ -55,6 +59,7 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
     let page: Box | undefined = mode === 'tab' ? WHOLE_PICTURE : undefined
     let measured = '' // the page and picture size that `page` was measured for
     let searching = false
+    let again = false // something changed during the search
     let lookedAt = 0
     let failures = 0
     let retryTimer: ReturnType<typeof setTimeout> | undefined
@@ -76,15 +81,25 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
       if (data.type === 'ready') begin()
       if (data.type === 'look-again') {
         failures = 0
+        if (mode === 'screen') {
+          page = undefined
+          again = searching
+        }
         mark()
       }
       if (data.type === 'marked') {
-        const found = await findPage(track, data.windows).catch(() => undefined)
+        const found = data.windows.length
+          ? await findPage(track, data.windows).catch(() => undefined)
+          : undefined
         searching = false
         if (stopped) return
+        if (again) {
+          again = false
+          return mark()
+        }
         page = found?.box
         failures = found ? 0 : failures + 1
-        if (failures && failures < TRIES) retryTimer = setTimeout(mark, TRY_AGAIN_AFTER)
+        if (failures && failures < TRIES && data.windows.length) retryTimer = setTimeout(mark, TRY_AGAIN_AFTER)
         const size = data.windows.find((w: { windowId: number }) => w.windowId === found?.windowId)
         measured = size ? sizes(size.size) : ''
         send({ type: 'window', windowId: found?.windowId })
@@ -93,9 +108,12 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
         clearTimeout(goneTimer)
         if (data.shown && page) {
           setBox(page)
-          if (mode === 'window' && sizes(data.size) !== measured) mark()
+          if (mode !== 'tab' && sizes(data.size) !== measured) mark()
         } else {
-          goneTimer = setTimeout(() => setBox(undefined), GONE_AFTER)
+          goneTimer = setTimeout(
+            () => setBox(undefined),
+            mode === 'screen' ? GONE_FROM_SCREEN_AFTER : GONE_AFTER,
+          )
         }
       }
     }
@@ -121,7 +139,7 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
     const begin = () => {
       searching = false
       send({ type: 'start', mode })
-      if (mode === 'window') mark()
+      if (mode !== 'tab') mark()
     }
 
     window.addEventListener('message', onReply)
@@ -159,7 +177,8 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
   const [skipped, setSkipped] = useState<MediaStreamTrack>()
   useEffect(() => {
     if (box) worked.current = shared
-    if (!shared || box) return
+    // With an entire screen, it comes and goes with the app in use.
+    if (!shared || box || shared.getSettings().displaySurface === 'monitor') return
     // It worked and then stopped, so there is nothing left to wait for.
     const stopped = worked.current === shared
     const timer = setTimeout(
@@ -183,8 +202,8 @@ export function useOverlay(room: Room, shared: MediaStreamTrack | undefined) {
 }
 
 function problemOf(shared: MediaStreamTrack, failed: boolean): OverlayProblem | undefined {
-  if (shared.getSettings().displaySurface === 'monitor') return 'screen'
   if (!hasExtension()) return 'no-extension'
+  if (shared.getSettings().displaySurface === 'monitor') return canDrawOnScreen() ? undefined : 'screen'
   return failed ? 'blocked' : undefined
 }
 

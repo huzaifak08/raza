@@ -5,6 +5,8 @@
 //   it is capturing. Raza sends that label back.
 // - Shared window: the visible tab of each window shows a small colour code for a moment. Raza
 //   looks for it in the picture and sends back the window it belongs to.
+// - Entire screen: the same, but only for the Chrome window in use, because that one is never
+//   covered by another. While another app is in use, nothing is drawn.
 // Nothing on the pages is read.
 
 /** The colour code has room for this many windows. */
@@ -36,10 +38,11 @@ chrome.runtime.onConnect.addListener((port) => {
   const session = {
     origin: port.sender.origin,
     razaTab: port.sender.tab.id,
-    mode: undefined, // 'tab' or 'window'
+    mode: undefined, // 'tab', 'window' or 'screen'
     labels: new Map(),
     windowId: undefined,
     marked: [],
+    tried: undefined, // on a shared screen, the window that was marked last
     wanted: undefined,
     target: undefined,
   }
@@ -61,12 +64,15 @@ chrome.runtime.onConnect.addListener((port) => {
       for (const tabId of session.marked) send(tabId, { type: 'unmark' })
       session.marked = []
       session.windowId = message.windowId
+      if (session.mode === 'screen' && session.windowId !== undefined) return void follow(port, session)
       const [tab] =
         session.windowId === undefined
           ? []
           : await chrome.tabs.query({ active: true, windowId: session.windowId }).catch(() => [])
       session.wanted = tab?.id
       void draw(port, session)
+    } else if (message.type === 'ping' && session.mode === 'screen') {
+      void checkInUse(port, session)
     } else if (message.type === 'cursor' && session.target !== undefined) {
       send(session.target, message)
     }
@@ -93,6 +99,7 @@ chrome.tabs.onUpdated.addListener((tabId, { status }, tab) => {
 // In a shared window, follow the presenter from tab to tab.
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
   for (const [port, session] of sessions) {
+    if (session.mode === 'screen') void follow(port, session)
     if (session.mode !== 'window') continue
     if (session.windowId === windowId) {
       session.wanted = tabId
@@ -103,7 +110,58 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
   }
 })
 
+// On a shared screen, follow the presenter from window to window.
+chrome.windows.onFocusChanged.addListener(() => {
+  for (const [port, session] of sessions) {
+    if (session.mode === 'screen') void follow(port, session)
+  }
+})
+chrome.windows.onBoundsChanged.addListener(({ id, focused }) => {
+  for (const [port, session] of sessions) {
+    if (session.mode === 'screen' && (focused || id === session.windowId)) {
+      port.postMessage({ type: 'look-again' })
+    }
+  }
+})
+
+/** The page in the Chrome window in use, or nothing while another app is in use. */
+async function tabInUse() {
+  const window = await chrome.windows.getLastFocused({ populate: true }).catch(() => undefined)
+  return window?.focused ? window.tabs.find((tab) => tab.active) : undefined
+}
+
+/** Chrome does not always say that another app is in use now. */
+async function checkInUse(port, session) {
+  const tab = await tabInUse()
+  const notFound = tab && tab.windowId !== session.windowId && tab.windowId === session.tried
+  if (tab?.id !== session.wanted && !notFound) void follow(port, session)
+}
+
+async function follow(port, session) {
+  const tab = await tabInUse()
+  if (!sessions.has(port)) return
+  if (tab && tab.windowId !== session.windowId) {
+    port.postMessage({ type: 'look-again' })
+  } else {
+    session.wanted = tab?.id
+    void draw(port, session)
+  }
+}
+
+/** Shows a message from Raza on the page the person is looking at, unless that is Raza itself. */
+async function showNotice(message, razaTab) {
+  const window = await chrome.windows.getLastFocused({ populate: true }).catch(() => undefined)
+  const tab = window?.tabs.find((tab) => tab.active)
+  if (!tab || tab.id === razaTab) return
+  await addOverlay(tab.id).catch(() => {}) // Not allowed on this page.
+  send(tab.id, { ...message, razaTab })
+}
+
 chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message.type === 'notice') return void showNotice(message, sender.tab.id)
+  if (message.type === 'answer') {
+    return void send(message.razaTab, { type: 'command', command: message.command })
+  }
   if (message.type === 'badge') {
     void chrome.action.setBadgeText({ text: message.text })
     void chrome.action.setBadgeTextColor({ color: '#fff' })
@@ -159,12 +217,16 @@ function removeLabels(session) {
 }
 
 async function markWindows(port, session) {
-  const tabs = (await chrome.tabs.query({ active: true })).slice(0, MAX_WINDOWS)
+  const screen = session.mode === 'screen'
+  const tabs = screen
+    ? [await tabInUse()].filter(Boolean)
+    : (await chrome.tabs.query({ active: true })).slice(0, MAX_WINDOWS)
+  session.tried = screen ? tabs[0]?.windowId : undefined
   const windows = await Promise.all(
     tabs.map(async (tab, code) => {
       try {
         await addOverlay(tab.id)
-        const size = await chrome.tabs.sendMessage(tab.id, { type: 'mark', code })
+        const size = await chrome.tabs.sendMessage(tab.id, { type: 'mark', code, screen })
         session.marked.push(tab.id)
         return { code, windowId: tab.windowId, size }
       } catch {
@@ -183,7 +245,7 @@ async function markWindows(port, session) {
 }
 
 function lookAgain(port, session) {
-  if (session.mode !== 'window' || session.windowId !== undefined || !session.someBlocked) return
+  if (session.mode === 'tab' || session.windowId !== undefined || !session.someBlocked) return
   port.postMessage({ type: 'look-again' })
 }
 

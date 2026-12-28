@@ -25,8 +25,8 @@ Status: calls, screen sharing, cursors, chat and email invites work.
 ## Chrome extension
 
 Only people who share need it. Viewers need nothing. It works when sharing a Chrome tab or a
-Chrome window; when sharing another app or the whole screen, cursors stay in Raza's small floating
-window.
+Chrome window, and on Chrome pages when sharing the entire screen. Over other apps, cursors stay in
+Raza's small floating window.
 
 Install it from the
 [Chrome Web Store](https://chromewebstore.google.com/detail/raza-cursors/iafbhjebeaoohdefmlcconhoidiefjmn).

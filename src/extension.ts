@@ -10,12 +10,18 @@ export const isDesktopChrome =
 /** The extension marks the page before Raza starts (raza-page.js). */
 export const hasExtension = () => 'razaExtension' in document.documentElement.dataset
 
-/** Also notices when the extension is installed while Raza is open. */
+/** Older versions do not say which they are. Those cannot draw when the entire screen is shared. */
+export const canDrawOnScreen = () => 'razaExtensionVersion' in document.documentElement.dataset
+
+const installedVersion = () =>
+  hasExtension() && (document.documentElement.dataset.razaExtensionVersion ?? 'old')
+
+/** Its version, or false without it. Also notices when the extension is installed or updated while Raza is open. */
 export function useExtension() {
-  const [installed, setInstalled] = useState(hasExtension)
+  const [installed, setInstalled] = useState(installedVersion)
   useEffect(() => {
     const update = ({ source, data }: MessageEvent) => {
-      if (source === window && data?.from === 'raza-extension') setInstalled(hasExtension())
+      if (source === window && data?.from === 'raza-extension') setInstalled(installedVersion())
     }
     window.addEventListener('message', update)
     return () => window.removeEventListener('message', update)

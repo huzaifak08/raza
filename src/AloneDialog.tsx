@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { endCountdown, sendNotice } from './useToolbar.ts'
 
 const ASK_AFTER = 3 * 60_000
 const LEAVE_AFTER = 30_000
@@ -30,13 +31,29 @@ export default function AloneDialog({ onLeave }: { onLeave: (byItself: boolean) 
     if (over) leave.current(true)
   }, [over])
 
-  if (!asking) return null
-
   function stay() {
     const time = Date.now()
     setSince(time)
     setNow(time)
   }
+
+  // They may be looking at another tab. The extension shows the same question there.
+  useEffect(() => {
+    if (!asking) return
+    const onMessage = ({ source, data }: MessageEvent) => {
+      if (source !== window || data?.from !== 'raza-extension' || data.type !== 'command') return
+      if (data.command === 'stay') dialog.current?.close()
+      if (data.command === 'leave') leave.current(false)
+    }
+    window.addEventListener('message', onMessage)
+    sendNotice('You are the only one in this meeting.', since + ASK_AFTER + LEAVE_AFTER)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      endCountdown()
+    }
+  }, [asking, since])
+
+  if (!asking) return null
 
   return (
     <dialog ref={dialog} className="card" aria-labelledby="alone-title" onClose={stay}>

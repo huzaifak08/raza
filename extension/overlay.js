@@ -11,21 +11,25 @@ if (!globalThis.razaOverlay) {
   host.popover = 'manual' // popovers sit above everything else on the page
   host.setAttribute('aria-hidden', 'true')
   // The page's own CSS must not be able to change this box.
-  host.style.cssText = Object.entries({
-    all: 'initial',
-    display: 'block',
-    position: 'fixed',
+  const css = (styles) =>
+    Object.entries({
+      all: 'initial',
+      display: 'block',
+      position: 'fixed',
+      margin: '0',
+      'z-index': '2147483647',
+      ...styles,
+    })
+      .map(([name, value]) => `${name}: ${value} !important`)
+      .join(';')
+  host.style.cssText = css({
     inset: '0 auto auto 0',
     // vw and vh include the scrollbars, exactly like the captured picture.
     width: '100vw',
     height: '100vh',
-    margin: '0',
     overflow: 'hidden',
     'pointer-events': 'none',
-    'z-index': '2147483647',
   })
-    .map(([name, value]) => `${name}: ${value} !important`)
-    .join(';')
 
   const root = host.attachShadow({ mode: 'closed' })
   const sheet = new CSSStyleSheet()
@@ -103,14 +107,16 @@ if (!globalThis.razaOverlay) {
   // shared window. src/findPage.ts reads it, so change both together.
   let marks = []
   let marksTimer
-  function mark(code) {
+  function mark(code, screen) {
     unmark()
     show()
     const cells = ['#f0f', ...[4, 2, 1].map((bit) => (code & bit ? '#ff0' : '#00f')), '#0ff']
     const [width, height] = size().withoutScrollbars
+    // On a shared screen, Raza's floating preview often covers the bottom right corner.
+    const markBottom = screen ? Math.round(height / 2) : height
     marks = [
       [0, 0],
-      [width - 8 * cells.length, height - 8],
+      [width - 8 * cells.length, markBottom - 8],
     ].map(([left, top]) => {
       const element = document.createElement('div')
       element.className = 'mark'
@@ -125,6 +131,7 @@ if (!globalThis.razaOverlay) {
       return element
     })
     marksTimer = setTimeout(tidy, 3000)
+    return { ...size(), markBottom }
   }
   function unmark() {
     clearTimeout(marksTimer)
@@ -136,6 +143,88 @@ if (!globalThis.razaOverlay) {
   function tidy() {
     unmark()
     if (!cursors.size) host.remove()
+  }
+
+  // Messages from Raza, for when the person is in another tab. src/useToolbar.ts sends them.
+  const NOTICE_LASTS = 5000
+  /** Raza repeats a countdown every second. Without that, the person is in another tab by now. */
+  const COUNTDOWN_LASTS = 2500
+  let notice
+
+  function createNotice() {
+    const box = document.createElement('div')
+    box.popover = 'manual'
+    box.style.cssText = css({ inset: '16px 16px auto auto' })
+    const root = box.attachShadow({ mode: 'closed' })
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(`
+      .card {
+        box-sizing: border-box; max-width: 320px; padding: 12px 16px; border-radius: 16px;
+        border: 1px solid #ffffff26; background: #1a1821; color: #fafafa;
+        box-shadow: 0 8px 32px #0006; font: 14px/1.45 system-ui, sans-serif;
+      }
+      p { margin: 0; overflow-wrap: anywhere; }
+      b { color: #ff9e69; }
+      .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+      .buttons[hidden] { display: none; }
+      button {
+        padding: 6px 16px; border: 0; border-radius: 99px; background: #37353f; color: #fafafa;
+        font: inherit; font-weight: 600; cursor: pointer;
+      }
+      button.primary { background: #f25d0d; color: #190e08; }
+      button:focus-visible { outline: 2px solid #ff9e69; outline-offset: 2px; }
+    `)
+    root.adoptedStyleSheets = [sheet]
+    const card = document.createElement('div')
+    card.className = 'card'
+    card.setAttribute('role', 'status')
+    const raza = document.createElement('b')
+    raza.textContent = 'Raza'
+    const text = document.createElement('p')
+    const left = document.createElement('p')
+    const buttons = document.createElement('div')
+    buttons.className = 'buttons'
+    for (const [label, command] of [['Leave', 'leave'], ['Stay', 'stay']]) {
+      const button = document.createElement('button')
+      button.textContent = label
+      button.className = command === 'stay' ? 'primary' : ''
+      button.onclick = (event) => {
+        if (!event.isTrusted) return
+        const { razaTab } = notice
+        hideNotice()
+        chrome.runtime?.sendMessage?.({ type: 'answer', command, razaTab }).catch(() => {})
+      }
+      buttons.append(button)
+    }
+    card.append(raza, text, left, buttons)
+    root.append(card)
+    return { box, text, left, buttons }
+  }
+
+  function hideNotice() {
+    clearTimeout(notice?.timer)
+    notice?.box.remove()
+    notice = undefined
+  }
+
+  function showNotice({ text, endsAt, razaTab }) {
+    if (!text) {
+      if (notice?.endsAt) hideNotice()
+      return
+    }
+    notice ??= createNotice()
+    clearTimeout(notice.timer)
+    Object.assign(notice, { endsAt, razaTab })
+    notice.timer = setTimeout(hideNotice, endsAt ? COUNTDOWN_LASTS : NOTICE_LASTS)
+    // Only on a change, because screen readers read it out.
+    if (notice.text.textContent !== text) notice.text.textContent = text
+    const seconds = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))
+    notice.left.textContent = endsAt
+      ? `Leaving automatically in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`
+      : ''
+    notice.buttons.hidden = !endsAt
+    if (!notice.box.isConnected) document.documentElement.append(notice.box)
+    if (!notice.box.matches(':popover-open')) notice.box.showPopover()
   }
 
   let resizeTimer
@@ -150,9 +239,9 @@ if (!globalThis.razaOverlay) {
   chrome.runtime.onMessage.addListener((message, _sender, reply) => {
     if (message.type === 'size') return void reply(size())
     if (message.type === 'mark') {
-      mark(message.code)
-      return void reply(size())
+      return void reply(mark(message.code, message.screen))
     }
+    if (message.type === 'notice') return showNotice(message)
     if (message.type === 'unmark') return tidy()
     if (message.type === 'clear') {
       unmark()
