@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "cursor_overlay.h"
+#include "island.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -34,6 +35,9 @@ class FlutterWindow : public Win32Window {
 
   // Draws the team's cursors on the shared screen.
   std::unique_ptr<CursorOverlay> cursor_overlay_;
+
+  // Shows the meeting above other apps while this window is in the background.
+  std::unique_ptr<Island> island_;
 
   // Lets the app fill the screen and keep the display on (lib/window.dart).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> window_channel_;

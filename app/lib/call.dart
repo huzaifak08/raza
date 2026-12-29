@@ -32,7 +32,6 @@ class _CallViewState extends State<CallView> {
   bool _full = false;
   bool _copied = false;
   Timer? _noticeTimer;
-  Timer? _aloneTimer;
   bool _asking = false; // whether this person, who is alone, wants to stay
 
   Meeting get _meeting => widget.meeting;
@@ -43,8 +42,8 @@ class _CallViewState extends State<CallView> {
     super.initState();
     _meeting.addListener(_onChange);
     _meeting.notice.addListener(_onNotice);
+    _meeting.alone.addListener(_onAlone);
     HardwareKeyboard.instance.addHandler(_onKey);
-    _watchAlone();
     _onNotice(); // the camera or microphone may have failed already
   }
 
@@ -52,9 +51,9 @@ class _CallViewState extends State<CallView> {
   void dispose() {
     _meeting.removeListener(_onChange);
     _meeting.notice.removeListener(_onNotice);
+    _meeting.alone.removeListener(_onAlone);
     HardwareKeyboard.instance.removeHandler(_onKey);
     _noticeTimer?.cancel();
-    _aloneTimer?.cancel();
     if (_full) unawaited(AppWindow.fullScreen(false));
     super.dispose();
   }
@@ -67,34 +66,20 @@ class _CallViewState extends State<CallView> {
 
   void _onChange() {
     if (_full && !_watching) _setFull(false);
-    _watchAlone();
   }
 
-  void _watchAlone() {
-    if (_meeting.people.length > 1) {
-      _aloneTimer?.cancel();
-      _aloneTimer = null;
-      if (_asking) {
-        _asking = false; // so that it is closed only once
-        Navigator.pop(context);
-      }
-    } else if (!_asking) {
-      _aloneTimer ??= Timer(askWhenAloneFor, _askWhenAlone);
-    }
-  }
-
-  Future<void> _askWhenAlone() async {
-    _aloneTimer = null;
-    _asking = true;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AloneDialog(
-        onLeave: ({required byItself}) => _try(() => _meeting.leave(aloneTooLong: byItself)),
+  void _onAlone() {
+    final ask = _meeting.alone.left != null;
+    if (ask == _asking) return;
+    _asking = ask;
+    if (!ask) return Navigator.pop(context);
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => PopScope(canPop: false, child: AloneDialog(alone: _meeting.alone)),
       ),
     );
-    _asking = false;
-    if (mounted) _watchAlone();
   }
 
   void _onNotice() {
@@ -482,7 +467,24 @@ class _CallViewState extends State<CallView> {
               ],
             ),
           ),
-          const Spacer(),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: RoundButton(
+                icon: widget.settings.island
+                    ? Icons.picture_in_picture_alt
+                    : Icons.picture_in_picture_alt_outlined,
+                label: widget.settings.island
+                    ? 'Small meeting window: on. It shows above other apps while Raza is in the '
+                          'background'
+                    : 'Small meeting window: off',
+                width: 40,
+                height: 40,
+                style: RoundStyle.clear,
+                onPressed: () => setState(() => widget.settings.island = !widget.settings.island),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -835,6 +837,12 @@ class _Chip extends StatelessWidget {
   );
 }
 
+(IconData, Color, String) signalLook(Strength strength) => switch (strength) {
+  Strength.weak => (Icons.signal_cellular_alt_1_bar, const Color(0xffff6b6b), 'Weak'),
+  Strength.normal => (Icons.signal_cellular_alt_2_bar, const Color(0xffffc24b), 'Normal'),
+  Strength.strong => (Icons.signal_cellular_alt, const Color(0xff4cd787), 'Strong'),
+};
+
 class _Signal extends StatelessWidget {
   const _Signal(this.strength, this.speed);
   final Strength strength;
@@ -842,11 +850,7 @@ class _Signal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, colour, text) = switch (strength) {
-      Strength.weak => (Icons.signal_cellular_alt_1_bar, const Color(0xffff6b6b), 'Weak'),
-      Strength.normal => (Icons.signal_cellular_alt_2_bar, const Color(0xffffc24b), 'Normal'),
-      Strength.strong => (Icons.signal_cellular_alt, const Color(0xff4cd787), 'Strong'),
-    };
+    final (icon, colour, text) = signalLook(strength);
     return Tooltip(
       message: '$text connection${speed == null ? '' : ', $speed download'}',
       child: _Chip(

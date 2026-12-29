@@ -6,6 +6,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart'
     show DesktopCapturerSource, SourceType, desktopCapturer;
 import 'package:livekit_client/livekit_client.dart';
 
+import 'alone.dart';
 import 'api.dart';
 import 'chat.dart';
 import 'connection.dart';
@@ -68,6 +69,8 @@ class Meeting extends ChangeNotifier {
   /// A problem to show for a moment.
   final ValueNotifier<String?> notice = ValueNotifier(null);
 
+  /// Asks someone who may have forgotten to leave.
+  late final Alone alone = Alone(({required byItself}) => leave(aloneTooLong: byItself));
   bool _aloneTooLong = false;
 
   /// Set when the call is over.
@@ -127,6 +130,7 @@ class Meeting extends ChangeNotifier {
       _speedTimer = Timer.periodic(_speedEvery, (_) => _measureSpeed());
     });
     log?.call({'event': 'joined'});
+    alone.update(alone: people.length <= 1);
     _cameraId = choices.cameraId;
     unawaited(AppWindow.keepAwake(true));
     unawaited(_startDevices(choices));
@@ -174,6 +178,7 @@ class Meeting extends ChangeNotifier {
   void _changed() {
     if (endedBecause != null) return;
     notifyListeners();
+    alone.update(alone: people.length <= 1);
     if (sharing && !_busy && presenter != _me) unawaited(stopSharing());
   }
 
@@ -486,6 +491,7 @@ class Meeting extends ChangeNotifier {
     await _pointings.close();
     await _events.dispose();
     await _room.dispose();
+    alone.dispose();
     chat.dispose();
     notice.dispose();
     dispose();

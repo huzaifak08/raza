@@ -14,7 +14,9 @@ import 'package:raza/chat.dart';
 import 'package:raza/connection.dart';
 import 'package:raza/home.dart';
 import 'package:raza/invite.dart';
+import 'package:raza/island_view.dart';
 import 'package:raza/main.dart';
+import 'package:raza/offscreen.dart';
 import 'package:raza/pointing.dart';
 import 'package:raza/recent_emails.dart';
 import 'package:raza/screen_quality.dart';
@@ -308,39 +310,126 @@ void main() {
     chat.dispose();
   });
 
-  testWidgets('leaves by itself after 30 seconds, but not after Stay', (tester) async {
+  testWidgets('asks someone who is alone, and leaves by itself 30 seconds later', (tester) async {
     final left = <bool>[];
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => AloneDialog(onLeave: ({required byItself}) => left.add(byItself)),
-            ),
-            child: const Text('Ask'),
-          ),
-        ),
-      ),
-    );
-    Future<void> ask() async {
-      await tester.tap(find.text('Ask'));
-      await tester.pump(const Duration(milliseconds: 500));
-    }
+    final alone = Alone(({required byItself}) async => left.add(byItself));
+    await tester.pumpWidget(MaterialApp(home: AloneDialog(alone: alone)));
 
-    await ask();
-    await tester.pump(const Duration(seconds: 5));
-    expect(find.textContaining('Leaving automatically in 2'), findsOne);
-    await tester.tap(find.text('Stay'));
-    await tester.pumpAndSettle();
+    alone.update(alone: true);
+    await tester.pump(const Duration(minutes: 2));
+    alone.update(alone: false); // someone came
+    alone.update(alone: true);
+    await tester.pump(const Duration(minutes: 2));
+    expect(alone.left, isNull);
     await tester.pump(const Duration(minutes: 1));
+    expect(alone.left, 30);
+    await tester.pump(const Duration(seconds: 5));
+    expect(alone.left, 25);
+    await tester.pump();
+    expect(find.text('Leaving automatically in 25 seconds'), findsOne);
+    await tester.tap(find.text('Stay'));
+    expect(alone.left, isNull);
+
+    await tester.pump(const Duration(minutes: 3));
+    expect(alone.left, 30); // asks again
+    alone.update(alone: false);
+    expect(alone.left, isNull);
+    await tester.pump(const Duration(minutes: 5));
     expect(left, isEmpty);
 
-    await ask();
-    for (var i = 0; i < 40; i++) {
-      await tester.pump(const Duration(seconds: 1));
-    }
+    alone.update(alone: true);
+    await tester.pump(const Duration(minutes: 3));
+    await tester.pump(const Duration(seconds: 40));
     expect(left, [true]);
+    alone.dispose();
+  });
+
+  test('tells what happened while the app is in the background', () {
+    IslandPerson person(String name) => (
+      id: name,
+      name: name,
+      colour: Colors.red,
+      me: name == 'Me',
+      mic: true,
+      speaking: false,
+      connection: null,
+    );
+    IslandStatus status({
+      List<String> people = const ['Me'],
+      String? presenter,
+      bool presenting = false,
+      bool reconnecting = false,
+      int messages = 0,
+      String? text,
+      String? problem,
+    }) => (
+      time: '00:10',
+      people: [for (final name in people) person(name)],
+      presenter: presenter,
+      presenting: presenting,
+      mic: true,
+      camera: false,
+      cursors: true,
+      busy: false,
+      reconnecting: reconnecting,
+      unread: 0,
+      message: text == null ? null : (name: 'Ali', colour: Colors.red, text: text),
+      messages: messages,
+      problem: problem,
+    );
+    final two = status(people: ['Me', 'Ali']);
+    expect(newsBetween(two, two), isNull);
+    expect(newsBetween(status(), two), 'Ali joined');
+    expect(newsBetween(two, status()), 'Ali left');
+    final presents = status(people: ['Me', 'Ali'], presenter: 'Ali');
+    expect(newsBetween(two, presents), 'Ali is presenting');
+    expect(newsBetween(presents, two), 'Ali stopped presenting');
+    // Sharing yourself is no news.
+    expect(newsBetween(status(), status(presenter: 'Me', presenting: true)), isNull);
+    expect(newsBetween(status(presenter: 'Me', presenting: true), status()), isNull);
+    expect(newsBetween(status(), status(messages: 1, text: 'Hello')), 'Ali: Hello');
+    expect(newsBetween(status(), status(messages: 1)), isNull); // your own
+    expect(newsBetween(status(), status(reconnecting: true)), startsWith('Connection lost'));
+    expect(newsBetween(status(reconnecting: true), status()), 'Connected again');
+    expect(newsBetween(status(), status(problem: 'No mic')), 'No mic');
+  });
+
+  testWidgets('draws the island and knows where its buttons are', (tester) async {
+    final status = (
+      time: '12:45',
+      people: const <IslandPerson>[],
+      presenter: 'Me',
+      presenting: true,
+      mic: false,
+      camera: false,
+      cursors: true,
+      busy: false,
+      reconnecting: false,
+      unread: 1,
+      message: (name: 'Ali', colour: Colors.red, text: 'Hello ' * 40),
+      messages: 1,
+      problem: null,
+    );
+    final picture = Offscreen();
+    await tester.runAsync(() async {
+      final open = await picture.draw(IslandOpen(status: status, askToLeave: false), 1.5);
+      expect(open['width'], 372 * 1.5);
+      expect((open['pixels']! as Uint8List).length, 558 * (open['height']! as int) * 4);
+      final buttons = open['buttons']! as List<Map<String, Object>>;
+      expect(buttons.map((b) => b['id']), [
+        'off', 'chat', 'mic', 'camera', 'stop', 'cursors', 'open', 'leave', //
+      ]);
+      expect(buttons.last['width'], 48 * 1.5);
+      expect(buttons.last['x']! as double, greaterThan(400));
+
+      final small = await picture.draw(IslandSmall(status: status), 1);
+      expect(small['height'], 40);
+      expect(small['buttons'], isEmpty);
+      final alone = await picture.draw(IslandAlone(text: leavingText(5)), 1);
+      expect((alone['buttons']! as List).length, 2);
+      expect(alone['height']! as int, lessThan(200)); // not as high as it may be
+    });
+    expect(tester.takeException(), isNull);
   });
 
   test('remembers the last 8 people who were invited', () {

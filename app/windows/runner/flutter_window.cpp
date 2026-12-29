@@ -78,6 +78,7 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   cursor_overlay_ = std::make_unique<CursorOverlay>(flutter_controller_->engine()->messenger());
+  island_ = std::make_unique<Island>(flutter_controller_->engine()->messenger(), GetHandle());
   window_channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
       flutter_controller_->engine()->messenger(), "raza/window",
       &flutter::StandardMethodCodec::GetInstance());
@@ -175,6 +176,7 @@ void FlutterWindow::OnDestroy() {
   install_result_ = nullptr;
   store_install = nullptr;
   window_channel_ = nullptr;
+  island_ = nullptr;
   cursor_overlay_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -187,6 +189,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (island_ && (message == WM_ACTIVATEAPP || message == WM_SIZE)) {
+    island_->OnAppWindow(message, wparam);
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

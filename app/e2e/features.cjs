@@ -22,10 +22,16 @@ const powershell = (script) =>
       [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
       [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);
       [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr w);
+      [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern System.IntPtr FindWindow(string c, string n);
+      [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr w, int how);
+      [DllImport("user32.dll")] public static extern bool IsIconic(System.IntPtr w);
+      [DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr w);
+      [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
       [DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr w, out System.Drawing.Rectangle r);
     ' -ReferencedAssemblies System.Drawing
     [void][W.U]::SetProcessDPIAware()
-    $w = (Get-Process raza -ErrorAction SilentlyContinue | Select-Object -First 1).MainWindowHandle
+    $w = [W.U]::FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', 'Raza')
+    $island = [W.U]::FindWindow('RazaIsland', 'Raza')
     ${script}`]).toString().trim()
 
 /** The real screen, also printed into the log. */
@@ -50,6 +56,12 @@ const click = (x, y) =>
     [void][W.U]::SetForegroundWindow($w); [void][W.U]::SetCursorPos(${Math.round(x) - 6}, ${Math.round(y)}); Start-Sleep -Milliseconds 150
     [void][W.U]::SetCursorPos(${Math.round(x)}, ${Math.round(y)}); Start-Sleep -Milliseconds 150
     [W.U]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [W.U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)`)
+/** Moves the real mouse, and clicks, without bringing the app to the front. */
+const mouse = (x, y, press = false) =>
+  powershell(`
+    [void][W.U]::SetCursorPos(${Math.round(x) - 6}, ${Math.round(y)}); Start-Sleep -Milliseconds 100
+    [void][W.U]::SetCursorPos(${Math.round(x)}, ${Math.round(y)}); Start-Sleep -Milliseconds 150
+    ${press ? '[W.U]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [W.U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)' : ''}`)
 const keys = (text) =>
   powershell(`[void][W.U]::SetForegroundWindow($w); Start-Sleep -Milliseconds 150; [System.Windows.Forms.SendKeys]::SendWait('${text}')`)
 const running = () => execSync('tasklist /FI "IMAGENAME eq raza.exe"').toString().includes('raza.exe')
@@ -118,6 +130,59 @@ async function installStoreVersion() {
   assert(/raza\.exe.*huzaifak08/i.test(apps), apps)
   ok('installs and opens as a Store app')
   execSync('taskkill /F /IM raza.exe')
+}
+
+/** The small meeting window above other apps, while the app is minimized. */
+async function island(events, website, width, height) {
+  let from = events().length
+  const shows = (view, about = '') =>
+    until(`the island shows ${view} ${about}`, () =>
+      events().slice(from).find((e) => e.event === 'island' && e.view === view && e.about.includes(about)),
+    )
+  mouse(width / 2, height - 200)
+  powershell('[void][W.U]::ShowWindow($w, 6)')
+  const small = await shows('small')
+  assert(small.shown && !small.hiddenFromVideo, JSON.stringify(small))
+  await sleep(1500)
+  picture('island')
+
+  await website.getByLabel('Message', { exact: true }).fill('Are you still with us?')
+  await website.keyboard.press('Enter')
+  await shows('news', 'Bina: Are you still with us?')
+  await sleep(500)
+  picture('island-news')
+
+  from = events().length
+  mouse(width / 2, 24)
+  const open = await shows('open')
+  await sleep(600)
+  picture('island-open')
+  const press = (id) => {
+    const button = open.buttons.find((b) => b.id === id)
+    const scale = open.width / 372
+    mouse((width - open.width) / 2 + button.x + button.width / 2, 6 * scale + button.y + button.height / 2, true)
+  }
+  press('camera')
+  await until('the camera is off', () => events().slice(from).find((e) => e.event === 'camera' && !e.on))
+  press('leave') // only asks
+  await sleep(500)
+  picture('island-leave')
+  const [app, front] = powershell('"$([W.U]::IsIconic($w)) $([W.U]::GetForegroundWindow() -eq $island)"').split(' ')
+  assert.deepEqual([app, front], ['True', 'False'], 'the app stays minimized, the island never gets the keyboard')
+
+  from = events().length
+  mouse(width / 2, height - 200)
+  await shows('small')
+  from = events().length
+  mouse(width / 2, 24)
+  await shows('open')
+  await sleep(600)
+  press('open')
+  await sleep(1000)
+  const state = powershell('"$([W.U]::IsIconic($w)) $([W.U]::GetForegroundWindow() -eq $w) $([W.U]::IsWindowVisible($island))"')
+  assert.equal(state, 'False True False', 'the app is back in front and the island is gone')
+  picture('island-gone')
+  ok('the island shows the meeting while the app is minimized, and its buttons work')
 }
 
 test(async () => {
@@ -223,6 +288,8 @@ test(async () => {
     assert(at.right - at.left < w || at.bottom - at.top < h || screen[0] < 1100, 'the window is back')
     picture('watching')
     ok('watching, pointing and full screen')
+
+    await island(events, bina, w, h)
     const problems = events().filter((e) => /problem|failed/.test(e.event))
     assert.deepEqual(problems, [])
   } catch (error) {

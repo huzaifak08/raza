@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "cursor_overlay.cpp"
   "flutter_window.cpp"
+  "island.cpp"
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"

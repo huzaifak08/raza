@@ -40,6 +40,15 @@ class Settings {
   String get cameraId => _text('cameraId');
   set cameraId(String id) => _set('cameraId', id);
 
+  /// The small meeting window above other apps, and where its middle is along the top of the screen.
+  bool get island => _values['island'] != false;
+  set island(bool on) => _set('island', on);
+  double get islandX => switch (_values['islandX']) {
+    final num x => x.toDouble().clamp(0, 1),
+    _ => 0.5,
+  };
+  set islandX(double x) => _set('islandX', x);
+
   /// The people who were invited from here, latest first.
   List<String> get recentEmails => switch (_values['recentEmails']) {
     final List<Object?> list => list.whereType<String>().toList(),

@@ -121,6 +121,41 @@ async function run(browser, inVideo) {
       const [still, moving] = [await measure(false), await measure(true)]
       console.log(`processor use of the app, % of one core: ${still.toFixed(0)} still, ${moving.toFixed(0)} while a cursor moves (${os.cpus().length} cores)`)
 
+      // The island is on the presenter's screen, but not in the video. Its microphone is red.
+      const window = (how) =>
+        execFileSync('powershell', ['-NoProfile', '-c', `
+          Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern System.IntPtr FindWindow(string c, string n); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr w, int how); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr w); [DllImport("user32.dll")] public static extern bool GetWindowDisplayAffinity(System.IntPtr w, out uint a); [DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr w);'
+          $w = [W.U]::FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', 'Raza')
+          ${how}`]).toString().trim()
+      const redAtTheTop = () =>
+        viewer.evaluate(() => {
+          const video = document.querySelector('.picture video')
+          const canvas = document.createElement('canvas')
+          const W = (canvas.width = video.videoWidth)
+          canvas.height = video.videoHeight
+          const context = canvas.getContext('2d')
+          context.drawImage(video, 0, 0)
+          const { data } = context.getImageData(W / 4, 0, W / 2, 60)
+          let count = 0
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i] > 180 && data[i + 1] < 90 && data[i + 2] < 90) count++
+          }
+          return count
+        })
+      window('[void][W.U]::ShowWindow($w, 6)')
+      const island = await until('the island is there', () => events().findLast((e) => e.event === 'island' && e.view === 'small'))
+      assert(island.shown && island.hiddenFromVideo, JSON.stringify(island))
+      await sleep(2500)
+      const seen = await redAtTheTop()
+      const [visible, affinity] = window(`$i = [W.U]::FindWindow('RazaIsland', 'Raza'); $a = 0; [void][W.U]::GetWindowDisplayAffinity($i, [ref]$a); "$([W.U]::IsWindowVisible($i)) $a"`).split(' ')
+      console.log(`island visible: ${visible}, left out of recordings: ${affinity === '17'}, red pixels in the video: ${seen}`)
+      const minimized = await viewer.screenshot({ type: 'jpeg', quality: 40 })
+      console.log(`picture: ${minimized.toString('base64')}`)
+      assert(visible === 'True' && affinity === '17' && seen < 15)
+      ok('the island is on the screen but not in the video')
+      window('[void][W.U]::ShowWindow($w, 9); [void][W.U]::SetForegroundWindow($w)')
+      await sleep(2500)
+
       // A real mouse click on "Stop sharing", through Bina's cursor.
       const button = await viewer.evaluate(() => {
         const video = document.querySelector('.picture video')

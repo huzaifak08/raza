@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'call.dart';
 import 'home.dart';
+import 'island.dart';
 import 'meeting.dart';
 import 'pre_join.dart';
 import 'settings.dart';
@@ -95,6 +96,7 @@ class Root extends StatefulWidget {
 class _RootState extends State<Root> {
   final _settings = Settings.load();
   late final _updates = Updates(current: widget.options.pretend ?? version);
+  late final _island = Island(settings: _settings, log: widget.options.log);
   MeetingLink? _link;
   Meeting? _meeting;
 
@@ -158,6 +160,7 @@ class _RootState extends State<Root> {
       rethrow;
     }
     meeting.addListener(_onChange);
+    _island.start(meeting);
     setState(() {
       _meeting = meeting;
       _message = null;
@@ -168,6 +171,7 @@ class _RootState extends State<Root> {
     final meeting = _meeting;
     if (meeting == null || meeting.endedBecause == null) return;
     meeting.removeListener(_onChange);
+    _island.end(meeting.endedBecause!);
     // A dialog may still be open over the call.
     Navigator.of(context).popUntil((route) => route.isFirst);
     setState(() {
