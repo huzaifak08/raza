@@ -122,6 +122,13 @@ async function installStoreVersion() {
     Add-AppxPackage '${path.resolve(setup)}' -ErrorAction Stop
     $p = Get-AppxPackage huzaifak08.RazaMeet; $p.InstallLocation; $p.PackageFamilyName`).split(/\r?\n/)
   app = path.join(folder, 'raza.exe')
+  // Otherwise Windows Firewall asks in the first call after every update.
+  const rules = powershell(`
+    $all = Get-NetFirewallApplicationFilter -PolicyStore ActiveStore | Where-Object { [Environment]::ExpandEnvironmentVariables($_.Program) -eq '${app}' }
+    $all | ForEach-Object { $r = $_ | Get-NetFirewallRule; $p = $r | Get-NetFirewallPortFilter; "$($r.Direction) $($r.Action) $($r.Enabled) $($r.Profile) $($p.Protocol)" }`)
+  console.log('firewall:', rules.replace(/\r?\n/g, ' | '))
+  assert(/Inbound Allow True Any UDP/.test(rules) && /Inbound Allow True Any TCP/.test(rules), 'no firewall rules')
+  ok('the firewall lets calls through without asking')
   powershell(`Start-Process 'shell:AppsFolder\\${family}!Raza'`)
   await until('it opens', running)
   await sleep(4000)
