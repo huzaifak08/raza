@@ -701,12 +701,12 @@ class _DeviceButton extends StatelessWidget {
       } on Exception {
         found = [];
       }
-      if (items.isNotEmpty) items.add(const PopupMenuDivider(height: 9));
+      if (items.isNotEmpty) items.add(const PopupMenuDivider(height: 9, color: Look.line));
       items.addAll(deviceItems(choice, found));
     }
     if (option case final option?) {
       items
-        ..add(const PopupMenuDivider(height: 9))
+        ..add(const PopupMenuDivider(height: 9, color: Look.line))
         ..add(_item(option.text, checked: option.on, onPressed: option.onPressed));
     }
     if (!context.mounted) return;
