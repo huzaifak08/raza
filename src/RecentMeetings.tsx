@@ -15,11 +15,11 @@ import {
 export function Rejoin() {
   const [meeting] = useState(() => toRejoin(recentMeetings()))
   if (!meeting) return null
-  const { title } = describeMeeting(meeting)
+  const people = meeting.people.join(', ')
   return (
     <div className="rejoin">
       <p>
-        You just left <b>{title === 'Meeting' ? 'a meeting' : title}</b>
+        You just left <b>{meeting.name || (people ? `a meeting with ${people}` : 'a meeting')}</b>
       </p>
       <a className="button primary" href={`/m/${meeting.id}`}>Rejoin</a>
     </div>

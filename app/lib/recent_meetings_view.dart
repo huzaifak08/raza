@@ -27,7 +27,12 @@ class Rejoin extends StatelessWidget {
               text: 'You just left ',
               children: [
                 TextSpan(
-                  text: meeting.title == 'Meeting' ? 'a meeting' : meeting.title,
+                  text: switch (meeting) {
+                    _ when meeting.name.isNotEmpty => meeting.name,
+                    _ when meeting.people.isNotEmpty =>
+                      'a meeting with ${meeting.people.join(', ')}',
+                    _ => 'a meeting',
+                  },
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ],
