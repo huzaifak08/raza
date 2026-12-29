@@ -29,6 +29,7 @@ See README.md for commands and layout.
 - People watching can show the shared screen in full screen, sideways on phones. iPhones only allow real full screen for plain videos, so there it fills the page and turns the picture itself (`useFullScreen.ts`)
 - Each name shows a signal icon (weak, normal, strong) and the person's download speed. Browsers do not reveal it, so everyone times a small download every minute (`connection.ts`)
 - The meeting's duration counts from when the first person joined and is the same for everyone (`useStarted.ts`)
+- Short sounds when someone else joins, leaves or writes, with the Windows app's files. The menu next to the microphone turns them off (`useSounds.ts`)
 - The camera is off when joining
 - The last 8 people someone invited are suggested the next time, with a button to remove each. They are kept on that device only (`recentEmails.ts`, `app/lib/recent_emails.dart`)
 - The home page lists the last 5 meetings of this device (when, how long, who was there), to join again, name, pin or remove. Pinned ones stay. For 10 minutes after a call, also after a crash, it offers to rejoin. The camera and microphone check always comes first (`recentMeetings.ts`, `followMeeting.ts`, `app/lib/recent_meetings.dart`)

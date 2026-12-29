@@ -104,6 +104,8 @@ button.round.leave { width: 4.5rem; background: #dc362e; }
   font-size: 0.9rem;
   text-align: left;
 }
+/* Set apart from the devices above it by a line. */
+.device-list .extra { margin-top: 0.4rem; border-radius: 0 0 0.6rem 0.6rem; box-shadow: 0 -1px var(--line); }
 @media (hover: hover) { .device-list button:hover { background: var(--glass); } }
 .device-list .icon { flex: none; width: 1.25rem; height: 1.25rem; color: var(--accent-light); }
 :focus-visible { outline: 2px solid var(--accent-light); outline-offset: 2px; }

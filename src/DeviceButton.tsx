@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { mdiCheck, mdiChevronUp } from '@mdi/js'
 import { Room, Track } from 'livekit-client'
 import { Icon, IconButton } from './IconButton.tsx'
@@ -13,6 +13,8 @@ export default function DeviceButton(props: {
   label: string
   onToggle: () => void
   onError: (message: string) => void
+  /** More choices below the devices. */
+  children?: ReactNode
 }) {
   const { room, device, on } = props
   const kind = device === 'camera' ? 'videoinput' : 'audioinput'
@@ -94,6 +96,7 @@ export default function DeviceButton(props: {
               </button>
             )
           })}
+          {props.children}
         </div>
       )}
     </div>

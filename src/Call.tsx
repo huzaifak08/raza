@@ -47,6 +47,7 @@ import { useRoom } from './useRoom.ts'
 import { useCallIcon } from './useCallIcon.ts'
 import { useStarted } from './useStarted.ts'
 import { useNotices } from './useNotices.ts'
+import { useSounds } from './useSounds.ts'
 import { useToolbar } from './useToolbar.ts'
 import { useOverlay, type OverlayProblem } from './useOverlay.ts'
 import { useWakeLock } from './useWakeLock.ts'
@@ -81,6 +82,7 @@ export default function Call(props: {
   useCallIcon()
   const since = useStarted(room)
   const chat = useChat(room)
+  const sounds = useSounds(room, chat)
   const me = room.localParticipant
   const [notice, setNotice] = useState('')
   const [aloneUntil, setAloneUntil] = useState<number>()
@@ -336,7 +338,12 @@ export default function Call(props: {
           label={me.isMicrophoneEnabled ? 'Mute' : 'Unmute'}
           onToggle={() => toggle('microphone')}
           onError={setNotice}
-        />
+        >
+          <button type="button" className="extra" aria-pressed={sounds.on} onClick={sounds.toggle}>
+            {sounds.on ? <Icon path={mdiCheck} /> : <span className="icon" />}
+            Sounds for people and messages
+          </button>
+        </DeviceButton>
         <DeviceButton
           room={room}
           device="camera"
