@@ -264,6 +264,7 @@ class Island {
     final before = _drawn;
     _drawn = what;
 
+    final clock = Stopwatch()..start();
     final picture = await _picture.draw(widget, _scale);
     if (!_shown || !settings.island || _drawn != what) return;
     final shown = await _call<bool>('show', {
@@ -278,6 +279,7 @@ class Island {
         'view': view,
         'about': about,
         'shown': shown,
+        'took': clock.elapsedMilliseconds,
         'hiddenFromVideo': hideFromVideo,
         'width': picture['width'],
         'height': picture['height'],

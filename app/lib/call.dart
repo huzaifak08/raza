@@ -28,10 +28,11 @@ class CallView extends StatefulWidget {
   State<CallView> createState() => _CallViewState();
 }
 
-class _CallViewState extends State<CallView> {
+class _CallViewState extends State<CallView> with WidgetsBindingObserver {
   bool _full = false;
   bool _copied = false;
   Timer? _noticeTimer;
+  bool _minimized = false;
   bool _asking = false; // whether this person, who is alone, wants to stay
 
   Meeting get _meeting => widget.meeting;
@@ -44,6 +45,7 @@ class _CallViewState extends State<CallView> {
     _meeting.notice.addListener(_onNotice);
     _meeting.alone.addListener(_onAlone);
     HardwareKeyboard.instance.addHandler(_onKey);
+    WidgetsBinding.instance.addObserver(this);
     _onNotice(); // the camera or microphone may have failed already
   }
 
@@ -53,9 +55,21 @@ class _CallViewState extends State<CallView> {
     _meeting.notice.removeListener(_onNotice);
     _meeting.alone.removeListener(_onAlone);
     HardwareKeyboard.instance.removeHandler(_onKey);
+    WidgetsBinding.instance.removeObserver(this);
     _noticeTimer?.cancel();
     if (_full) unawaited(AppWindow.fullScreen(false));
     super.dispose();
+  }
+
+  /// Nobody sees the videos while the app is minimized, but drawing them would go on, and hold up the
+  /// island (island.dart). Without them they are not even downloaded.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final minimized = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+    if (minimized == _minimized) return;
+    setState(() => _minimized = minimized);
+    // Flutter draws nothing more by itself now.
+    if (minimized) WidgetsBinding.instance.scheduleForcedFrame();
   }
 
   /// Someone else's shared screen, which this person can watch.
@@ -274,7 +288,8 @@ class _CallViewState extends State<CallView> {
   Widget _content(Participant? presenter, List<Participant> people) => LayoutBuilder(
     builder: (context, constraints) {
       final tiles = [
-        for (final p in people) _Tile(person: p, me: _meeting.isMe(p), sharing: p == presenter),
+        for (final p in people)
+          _Tile(person: p, me: _meeting.isMe(p), sharing: p == presenter, showCamera: !_minimized),
       ];
       // With the chat open there is sometimes not enough room for the faces as well.
       final showTiles = !_full && !(_chat.open && constraints.maxWidth < 1000);
@@ -336,7 +351,7 @@ class _CallViewState extends State<CallView> {
                 meeting: _meeting,
                 onStop: _meeting.busy ? null : () => _try(_meeting.stopSharing),
               )
-            else if (track != null)
+            else if (track != null && !_minimized)
               SharedScreen(
                 key: ValueKey(track.sid),
                 meeting: _meeting,
@@ -725,15 +740,21 @@ class _DeviceButton extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({required this.person, required this.me, required this.sharing});
+  const _Tile({
+    required this.person,
+    required this.me,
+    required this.sharing,
+    required this.showCamera,
+  });
   final Participant person;
   final bool me;
   final bool sharing;
+  final bool showCamera;
 
   @override
   Widget build(BuildContext context) {
     final colour = Meeting.colourOf(person);
-    final camera = Meeting.cameraOf(person);
+    final camera = showCamera ? Meeting.cameraOf(person) : null;
     final small = context.findAncestorWidgetOfExactType<AspectRatio>() != null;
     final connection = connectionOf(person.connectionQuality, person.attributes['speed']);
     final signal = connection == null ? null : _Signal(connection.strength, connection.speed);

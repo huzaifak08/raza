@@ -148,7 +148,9 @@ async function island(events, website, width, height) {
 
   await website.getByLabel('Message', { exact: true }).fill('Are you still with us?')
   await website.keyboard.press('Enter')
-  await shows('news', 'Bina: Are you still with us?')
+  const news = await shows('news', 'Bina: Are you still with us?')
+  const chat = events().slice(from).find((e) => e.event === 'chat')
+  console.log(`island: the first one took ${small.took} ms, a message ${news.at - chat.at} ms`)
   await sleep(500)
   picture('island-news')
 
@@ -163,7 +165,10 @@ async function island(events, website, width, height) {
     mouse((width - open.width) / 2 + button.x + button.width / 2, 6 * scale + button.y + button.height / 2, true)
   }
   press('camera')
-  await until('the camera is off', () => events().slice(from).find((e) => e.event === 'camera' && !e.on))
+  await website.waitForFunction(() => {
+    const tile = [...document.querySelectorAll('.tile')].find((t) => t.innerText.includes('App'))
+    return tile && !tile.querySelector('video')
+  })
   press('leave') // only asks
   await sleep(500)
   picture('island-leave')
@@ -181,7 +186,12 @@ async function island(events, website, width, height) {
   await sleep(1000)
   const state = powershell('"$([W.U]::IsIconic($w)) $([W.U]::GetForegroundWindow() -eq $w) $([W.U]::IsWindowVisible($island))"')
   assert.equal(state, 'False True False', 'the app is back in front and the island is gone')
+  // The videos are back.
+  await website.getByRole('button', { name: 'Turn camera off' }).waitFor()
   picture('island-gone')
+  const all = events().filter((e) => e.event === 'island')
+  console.log('island: ms to draw', all.map((e) => `${e.view} ${e.took}`).join(', '))
+  assert(news.at - chat.at < 1000 && all.every((e) => e.took < 1000), 'the island is slow')
   ok('the island shows the meeting while the app is minimized, and its buttons work')
 }
 
