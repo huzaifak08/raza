@@ -57,11 +57,11 @@ const click = (x, y) =>
     [void][W.U]::SetCursorPos(${Math.round(x)}, ${Math.round(y)}); Start-Sleep -Milliseconds 150
     [W.U]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [W.U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)`)
 /** Moves the real mouse, and clicks, without bringing the app to the front. */
-const mouse = (x, y, press = false) =>
+const mouse = (x, y, press = false, hold = 60) =>
   powershell(`
     [void][W.U]::SetCursorPos(${Math.round(x) - 6}, ${Math.round(y)}); Start-Sleep -Milliseconds 100
     [void][W.U]::SetCursorPos(${Math.round(x)}, ${Math.round(y)}); Start-Sleep -Milliseconds 150
-    ${press ? '[W.U]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [W.U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)' : ''}`)
+    ${press ? `[W.U]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds ${hold}; [W.U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)` : ''}`)
 const keys = (text) =>
   powershell(`[void][W.U]::SetForegroundWindow($w); Start-Sleep -Milliseconds 150; [System.Windows.Forms.SendKeys]::SendWait('${text}')`)
 const running = () => execSync('tasklist /FI "IMAGENAME eq raza.exe"').toString().includes('raza.exe')
@@ -195,10 +195,10 @@ async function island(events, website, width, height) {
   const open = await shows('open')
   await sleep(600)
   picture('island-open')
-  const press = (id) => {
+  const press = (id, hold) => {
     const button = open.buttons.find((b) => b.id === id)
     const scale = open.width / 372
-    mouse((width - open.width) / 2 + button.x + button.width / 2, 6 * scale + button.y + button.height / 2, true)
+    mouse((width - open.width) / 2 + button.x + button.width / 2, 6 * scale + button.y + button.height / 2, true, hold)
   }
   press('camera')
   await website.waitForFunction(() => {
@@ -218,9 +218,14 @@ async function island(events, website, width, height) {
   mouse(width / 2, 24)
   await shows('open')
   await sleep(600)
-  press('open')
-  await sleep(1000)
-  const state = powershell('"$([W.U]::IsIconic($w)) $([W.U]::GetForegroundWindow() -eq $w) $([W.U]::IsWindowVisible($island))"')
+  const pressed = Date.now()
+  press('open', 1300) // the clock changes while the button is held
+  const look = () =>
+    powershell('"$([W.U]::IsIconic($w)) $([W.U]::GetForegroundWindow() -eq $w) $([W.U]::IsWindowVisible($island))"')
+  let state = look()
+  while (state !== 'False True False' && Date.now() - pressed < 10_000) state = look()
+  const received = events().slice(from).find((e) => e.event === 'island-press' && e.button === 'open')
+  console.log(`island: Open took ${Date.now() - pressed} ms in all, the click ${received ? `arrived after ${received.at - pressed} ms` : 'never arrived'}`)
   assert.equal(state, 'False True False', 'the app is back in front and the island is gone')
   // The videos are back.
   await website.getByRole('button', { name: 'Turn camera off' }).waitFor()

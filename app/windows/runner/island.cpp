@@ -301,6 +301,11 @@ int Island::ButtonAt(POINT point) const {
   return -1;
 }
 
+std::string Island::NameAt(POINT point) const {
+  const int button = ButtonAt(point);
+  return button < 0 ? "" : picture_.buttons[button].id;
+}
+
 // Runs while the mouse is on it, or was a moment ago.
 void Island::CheckHover() {
   POINT mouse{};
@@ -373,6 +378,7 @@ LRESULT Island::OnMessage(UINT message, WPARAM wparam, LPARAM lparam) {
       pressed_ = true;
       dragging_ = false;
       hot_ = ButtonAt(point);
+      pressed_button_ = NameAt(point);
       // Where it was taken, so that it does not jump under the mouse.
       RECT place{};
       ::GetWindowRect(window_, &place);
@@ -383,15 +389,16 @@ LRESULT Island::OnMessage(UINT message, WPARAM wparam, LPARAM lparam) {
     case WM_LBUTTONUP: {
       if (!pressed_) return 0;
       const bool dragged = dragging_;
-      const int button = ButtonAt(point);
-      const bool same = button == hot_;
+      // By name, because a new picture may have come since, for example with the next second.
+      const std::string button = NameAt(point);
+      const bool same = button == pressed_button_;
       pressed_ = dragging_ = false;
       ::ReleaseCapture();
       if (dragged) {
         channel_->InvokeMethod("moved", std::make_unique<flutter::EncodableValue>(x_));
       } else if (same) {
         channel_->InvokeMethod("press", std::make_unique<flutter::EncodableValue>(
-                                            button < 0 ? "open" : picture_.buttons[button].id));
+                                            button.empty() ? "open" : button));
       }
       return 0;
     }

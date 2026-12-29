@@ -56,6 +56,7 @@ class Island {
   void Draw();
   void CheckHover();
   int ButtonAt(POINT point) const;
+  std::string NameAt(POINT point) const;
   LRESULT OnMessage(UINT message, WPARAM wparam, LPARAM lparam);
   static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
 
@@ -83,6 +84,7 @@ class Island {
   bool pressed_ = false;
   bool dragging_ = false;
   POINT pressed_at_{};
+  std::string pressed_button_;
   double pressed_x_ = 0;
 };
 
