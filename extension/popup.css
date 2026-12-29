@@ -1,25 +1,56 @@
 :root { color-scheme: dark; font: 14px system-ui, sans-serif; }
-body { width: 250px; margin: 0; background: #1a1821; color: #fafafa; }
-main { display: grid; gap: 12px; padding: 14px; }
+body { width: 340px; margin: 0; background: #0d0c13; color: #fafafa; }
+body:has(#none:not([hidden])) { width: 250px; }
+main { display: grid; gap: 14px; padding: 14px 16px; }
 [hidden] { display: none !important; }
-p { margin: 0; color: #b5b2bd; font-size: 12px; }
-#none p { font-size: 14px; color: inherit; }
-ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-li { display: flex; align-items: center; gap: 8px; }
-li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-li .state { margin-left: auto; flex: none; color: #b5b2bd; font-size: 12px; }
-.buttons { display: grid; gap: 8px; }
-button {
-  display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 14px;
-  border: 0; border-radius: 19px; background: #37353f; color: inherit; font: inherit; font-weight: 500; cursor: pointer;
-}
+p { margin: 0; }
+svg { flex: none; width: 18px; height: 18px; fill: currentColor; }
+button { border: 0; background: #37353f; color: inherit; font: inherit; cursor: pointer; }
 button:hover { background: #48454f; }
 button:focus-visible { outline: 2px solid #ff9e69; outline-offset: 2px; }
-button.off { background: #f9dedc; color: #601410; }
-button.danger { background: #dc362e; }
-button.danger:hover { background: #e5483f; }
-button.primary { justify-content: center; background: #f25d0d; color: #190e08; }
-button.primary:hover { background: #ff7a30; }
-svg { flex: none; width: 20px; height: 20px; fill: currentColor; }
-#unread { margin-left: auto; min-width: 20px; border-radius: 10px; background: #f25d0d; color: #190e08; text-align: center; font-size: 12px; line-height: 20px; }
+.primary { min-height: 38px; padding: 0 18px; border-radius: 19px; background: #f25d0d; color: #190e08; font-weight: 600; }
+.primary:hover { background: #ff7a30; }
+
+header { display: flex; align-items: baseline; gap: 10px; }
+#time { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#reconnecting, #problem { color: #ff9e69; }
+
+#alone { display: flex; align-items: center; gap: 8px; padding: 12px; border-radius: 16px; background: #ffffff14; }
+#alone div { flex: 1; }
+#alone p { color: #d5d5d5; font-size: 12px; font-variant-numeric: tabular-nums; }
+#alone button { min-height: 34px; padding: 0 14px; border-radius: 17px; font-weight: 600; }
+
+ul { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+li { display: flex; align-items: center; gap: 9px; }
+li i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+li .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+li .signal { display: flex; align-items: center; gap: 4px; flex: none; color: #d5d5d5; font-size: 12px; }
+li svg { width: 17px; height: 17px; }
+.weak svg, .muted { color: #ff6b6b; }
+.normal svg { color: #ffc266; }
+.strong svg, .speaking { color: #4cd787; }
+
+#presenting { display: flex; align-items: center; gap: 9px; color: #999; }
+#presenting span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#presenting.on { color: inherit; }
+#presenting.on svg { color: #ff9e69; }
+#presenting.mine svg { color: #ff6b6b; }
+
+#chat { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px 12px; border-radius: 12px; background: #ffffff14; text-align: left; }
+#chat:hover { background: #ffffff26; }
+#message { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#unread { flex: none; min-width: 8px; padding: 0 5px; border-radius: 9px; background: #ff9e69; color: #190e08; text-align: center; font-size: 11.5px; line-height: 18px; }
 #unread:empty { display: none; }
+
+.buttons { display: flex; justify-content: space-between; }
+.buttons button { display: grid; justify-items: center; gap: 5px; width: 52px; padding: 0; border-radius: 14px; background: none; font-size: 11px; white-space: nowrap; color: #d5d5d5; }
+.buttons svg { box-sizing: border-box; width: 48px; height: 42px; padding: 10px; border-radius: 14px; background: #37353f; color: #fafafa; }
+.buttons button:hover svg { background: #48454f; }
+.buttons .off svg { background: #f9dedc; color: #601410; }
+.buttons .accent svg { background: #f25d0d; }
+.buttons .danger svg { background: #dc362e; }
+.buttons .off:hover svg { background: #fff; }
+.buttons .accent:hover svg { background: #ff7a30; }
+.buttons .danger:hover svg { background: #e5483f; }
+#shortcut { color: #999; font-size: 12px; }
+#none { gap: 12px; }

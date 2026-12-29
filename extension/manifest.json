@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Raza cursors",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Shows your team's cursors on the Chrome pages you share in Raza, and call controls in the toolbar.",
   "homepage_url": "https://raza.huzaifakhan.com/",
   "icons": {

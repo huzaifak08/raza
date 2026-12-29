@@ -36,10 +36,11 @@ It needs two secrets in GitHub:
 > - Follows you when you switch tabs in a shared window
 > - Works on Chrome pages when you share your entire screen, too
 > - Cursors fade when nobody is pointing, and disappear when you stop sharing
-> - Control the call from the toolbar: mute, stop sharing, turn cursors off, and see who is there
-> - The icon shows new chat messages and whether you are muted
-> - Tells you on the page you are looking at when someone joins or leaves, when the connection drops,
->   and before you leave a meeting where you are alone
+> - Follow and control the call from the toolbar: mute, camera, stop sharing, cursors off, leave, who
+>   is there, who presents, everyone's connection and the last message
+> - The icon turns red during a meeting and shows its duration, new messages and whether you are muted
+> - Tells you on the page you are looking at when someone joins, leaves, presents or writes, when the
+>   connection drops, and before you leave a meeting where you are alone
 > - Alt+M mutes and unmutes you in any Chrome tab
 >
 > Only the person who shares needs the extension. Everyone else joins from the browser with nothing

@@ -5,7 +5,11 @@ const ASK_AFTER = 3 * 60_000
 const LEAVE_AFTER = 30_000
 
 /** Someone may have forgotten to leave. Show this while they are the only one in the meeting. */
-export default function AloneDialog({ onLeave }: { onLeave: (byItself: boolean) => void }) {
+export default function AloneDialog({ onLeave, onAsk }: {
+  onLeave: (byItself: boolean) => void
+  /** Tells when they leave by itself, or nothing when the question is gone. */
+  onAsk: (until?: number) => void
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   // Compares times instead of counting, because browsers slow down timers in hidden tabs.
   const [since, setSince] = useState(() => Date.now())
@@ -46,12 +50,15 @@ export default function AloneDialog({ onLeave }: { onLeave: (byItself: boolean) 
       if (data.command === 'leave') leave.current(false)
     }
     window.addEventListener('message', onMessage)
-    sendNotice('You are the only one in this meeting.', since + ASK_AFTER + LEAVE_AFTER)
+    const until = since + ASK_AFTER + LEAVE_AFTER
+    sendNotice('You are the only one in this meeting.', until)
+    onAsk(until)
     return () => {
       window.removeEventListener('message', onMessage)
       endCountdown()
+      onAsk()
     }
-  }, [asking, since])
+  }, [asking, since, onAsk])
 
   if (!asking) return null
 

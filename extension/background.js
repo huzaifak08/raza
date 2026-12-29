@@ -164,6 +164,12 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   }
   if (message.type === 'badge') {
     void chrome.action.setBadgeText({ text: message.text })
+    void chrome.action.setTitle({ title: message.title })
+    // Red during a call, like the icon of the Raza tab.
+    const name = message.inCall ? 'call-' : ''
+    void chrome.action.setIcon({
+      path: Object.fromEntries([16, 32, 48].map((size) => [size, `icons/${name}${size}.png`])),
+    })
     void chrome.action.setBadgeTextColor({ color: '#fff' })
     void chrome.action.setBadgeBackgroundColor({ color: message.colour })
     return

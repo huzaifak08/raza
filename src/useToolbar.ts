@@ -2,14 +2,35 @@ import { useEffect, useRef } from 'react'
 
 /** What the extension's toolbar button shows. extension/popup.js reads it, so change both together. */
 export type ToolbarCall = {
+  /** When the meeting began, in milliseconds. */
+  since: number
+  reconnecting: boolean
   mic: boolean
+  camera: boolean
   sharing: boolean
   cursors: boolean
   unread: number
-  people: { name: string; me: boolean; mic: boolean; sharing: boolean }[]
+  /** The last one, if it is someone else's. Not while sharing, because viewers could see it. */
+  message?: { name: string; colour: string; text: string }
+  /** Something that went wrong, for a few seconds. */
+  problem: string
+  /** When someone who is alone leaves by itself, once they are asked about it. */
+  aloneUntil?: number
+  people: {
+    name: string
+    colour: string
+    me: boolean
+    mic: boolean
+    speaking: boolean
+    sharing: boolean
+    connection?: { strength: string; speed?: string }
+  }[]
 }
 
-export type ToolbarActions = Record<'mic' | 'cursors' | 'stop' | 'chat', () => void>
+export type ToolbarActions = Record<
+  'mic' | 'camera' | 'cursors' | 'stop' | 'chat' | 'hang-up',
+  () => void
+>
 
 const send = (call: ToolbarCall | null) =>
   window.postMessage({ from: 'raza-page', type: 'call', call }, window.location.origin)

@@ -19,7 +19,9 @@
 
   let call // what the toolbar button shows, or nothing outside a call
   let badge = ''
+  let clock
   let badgeTimer
+  let changing = false // showing for a moment that the microphone went on or off
   let countdown
   const popups = new Set()
 
@@ -61,28 +63,56 @@
     port = undefined
   }
 
+  /** The text on the toolbar button, its colour, and what it says under the mouse. */
   function setBadge(text, colour = '#dc362e') {
-    if (text === badge) return
-    badge = text
-    chrome.runtime.sendMessage({ type: 'badge', text, colour }).catch(() => {})
+    const message = { type: 'badge', text, colour, inCall: !!call, title: describe() }
+    if (JSON.stringify(message) === badge) return
+    badge = JSON.stringify(message)
+    chrome.runtime.sendMessage(message).catch(() => {})
   }
 
+  const minutes = () => Math.max(0, Math.floor((Date.now() - call.since) / 60_000))
+
+  function describe() {
+    if (!call) return 'Raza'
+    const presenter = call.people.find((person) => person.sharing)
+    return [
+      `In a Raza meeting, ${minutes()} min`,
+      call.reconnecting && 'Connection lost. Reconnecting…',
+      `Microphone ${call.mic ? 'on' : 'off'}, camera ${call.camera ? 'on' : 'off'}`,
+      presenter && (presenter.me ? 'You are sharing your screen' : `${presenter.name} is presenting`),
+      call.people.map((person) => (person.me ? 'You' : person.name)).join(', '),
+    ].filter(Boolean).join('\n')
+  }
+
+  /** What matters most: new messages, being muted, or else how long the meeting is going on. */
   function showBadge() {
-    if (!isAlive()) return
-    if (call?.unread) setBadge(String(call.unread), '#c2410c')
-    else setBadge(call && !call.mic ? 'off' : '')
+    if (!isAlive()) return clearInterval(clock)
+    if (!call) return setBadge('')
+    if (call.unread) return setBadge(String(call.unread), '#c2410c')
+    if (!call.mic) return setBadge('off')
+    const long = minutes()
+    setBadge(long < 60 ? `${long}m` : `${Math.floor(long / 60)}:${String(long % 60).padStart(2, '0')}`, '#37353f')
   }
 
   function onCall(news) {
     const micChanged = call && news && call.mic !== news.mic
     call = news ?? undefined
     for (const popup of popups) popup.postMessage({ call })
-    clearTimeout(badgeTimer)
+    clearInterval(clock)
+    if (call) clock = setInterval(() => !changing && showBadge(), 5000)
     if (micChanged) {
+      clearTimeout(badgeTimer)
+      changing = true
       // Show it for a moment, because the shortcut gives no other answer.
       setBadge(call.mic ? 'on' : 'off', call.mic ? '#15803d' : undefined)
-      badgeTimer = setTimeout(showBadge, 2000)
-    } else {
+      badgeTimer = setTimeout(() => {
+        changing = false
+        showBadge()
+      }, 2000)
+    } else if (!call || !changing) {
+      clearTimeout(badgeTimer)
+      changing = false
       showBadge()
     }
   }
@@ -124,6 +154,7 @@
     window.removeEventListener('message', onMessage)
     window.removeEventListener('pagehide', onHide)
     clearTimeout(badgeTimer)
+    clearInterval(clock)
     clearInterval(countdown)
     // After an update, the new version may have started here already.
     if (!someoneAlive()) {

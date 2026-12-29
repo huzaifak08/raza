@@ -8,18 +8,37 @@
   </head>
   <body>
     <main id="call" hidden>
+      <header>
+        <time id="time" role="timer" aria-label="Meeting duration"></time>
+        <span id="reconnecting" role="status" hidden>Reconnecting…</span>
+      </header>
+      <section id="alone" hidden>
+        <div>
+          <b>Are you still there?</b>
+          <p id="left"></p>
+        </div>
+        <button id="alone-leave" type="button">Leave</button>
+        <button id="stay" type="button" class="primary">Stay</button>
+      </section>
       <ul id="people" aria-label="People in the call"></ul>
+      <p id="presenting"><svg viewBox="0 0 24 24"><path /></svg><span></span></p>
+      <button id="chat" type="button" title="Open chat">
+        <svg viewBox="0 0 24 24"><path /></svg><span id="message"></span><b id="unread"></b>
+      </button>
+      <p id="problem" role="status" hidden></p>
       <div class="buttons">
         <button id="mic" type="button"><svg viewBox="0 0 24 24"><path /></svg><span></span></button>
+        <button id="camera" type="button"><svg viewBox="0 0 24 24"><path /></svg><span></span></button>
+        <button id="stop" type="button" class="accent"><svg viewBox="0 0 24 24"><path /></svg><span></span></button>
         <button id="cursors" type="button"><svg viewBox="0 0 24 24"><path /></svg><span></span></button>
-        <button id="stop" type="button" class="danger"><svg viewBox="0 0 24 24"><path /></svg><span>Stop sharing</span></button>
-        <button id="chat" type="button"><svg viewBox="0 0 24 24"><path /></svg><span>Open chat</span><b id="unread"></b></button>
+        <button id="open" type="button"><svg viewBox="0 0 24 24"><path /></svg><span></span></button>
+        <button id="leave" type="button" class="danger"><svg viewBox="0 0 24 24"><path /></svg><span></span></button>
       </div>
       <p id="shortcut" hidden></p>
     </main>
     <main id="none" hidden>
       <p>You are not in a Raza meeting.</p>
-      <button id="open" type="button" class="primary">Open Raza</button>
+      <button id="home" type="button" class="primary">Open Raza</button>
     </main>
   </body>
 </html>

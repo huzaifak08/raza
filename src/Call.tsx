@@ -44,6 +44,8 @@ import SharedScreen from './SharedScreen.tsx'
 import { useChat } from './useChat.ts'
 import { useFullScreen } from './useFullScreen.ts'
 import { useRoom } from './useRoom.ts'
+import { useCallIcon } from './useCallIcon.ts'
+import { useStarted } from './useStarted.ts'
 import { useNotices } from './useNotices.ts'
 import { useToolbar } from './useToolbar.ts'
 import { useOverlay, type OverlayProblem } from './useOverlay.ts'
@@ -76,10 +78,12 @@ export default function Call(props: {
   useRoom(room)
   useWakeLock()
   useSpeed(room)
-  useNotices(room)
+  useCallIcon()
+  const since = useStarted(room)
   const chat = useChat(room)
   const me = room.localParticipant
   const [notice, setNotice] = useState('')
+  const [aloneUntil, setAloneUntil] = useState<number>()
   const [inviting, setInviting] = useState(false)
   const [copied, setCopied] = useState(false)
   const [sharing, setSharing] = useState(false)
@@ -114,6 +118,8 @@ export default function Call(props: {
     .filter((p) => p.getTrackPublication(Track.Source.ScreenShare)?.track)
     .sort((a, b) => (a.identity < b.identity ? -1 : 1))[0]
   const mine = presenter === me
+  const lastMessage = chat.messages.at(-1)
+  useNotices(room, presenter, lastMessage)
   const cursorsOn = presenter?.attributes.cursors !== 'off'
   const call = useRef<HTMLDivElement>(null)
   const fullScreen = useFullScreen(call, !!presenter && !mine)
@@ -136,6 +142,12 @@ export default function Call(props: {
   useEffect(() => () => pip?.close(), [pip])
 
   async function toggle(device: 'camera' | 'microphone') {
+    const on = device === 'camera' ? me.isCameraEnabled : me.isMicrophoneEnabled
+    // The extension can press this from another tab, where nobody sees the browser's question.
+    if (!on && document.hidden && (await mustAsk(device))) {
+      setNotice(`Open Raza to allow your ${device}.`)
+      return
+    }
     try {
       if (device === 'camera') await me.setCameraEnabled(!me.isCameraEnabled)
       else await me.setMicrophoneEnabled(!me.isMicrophoneEnabled)
@@ -151,22 +163,36 @@ export default function Call(props: {
 
   useToolbar(
     {
+      since,
+      reconnecting: room.state !== ConnectionState.Connected,
       mic: me.isMicrophoneEnabled,
+      camera: me.isCameraEnabled,
       sharing: mine,
       cursors: cursorsOn,
       unread: chat.unread,
+      message:
+        lastMessage && !lastMessage.mine && !mine
+          ? { name: lastMessage.name, colour: lastMessage.colour, text: lastMessage.text.slice(0, 200) }
+          : undefined,
+      problem: notice,
+      aloneUntil,
       people: people.map((p) => ({
         name: p.name || 'Guest',
+        colour: colourOf(p),
         me: p === me,
         mic: p.isMicrophoneEnabled,
+        speaking: p.isSpeaking,
+        connection: connectionOf(p),
         sharing: p === presenter,
       })),
     },
     {
       mic: () => void toggle('microphone'),
+      camera: () => void toggle('camera'),
       cursors: () => mine && toggleCursors(),
       stop: () => mine && void stopSharing(room),
       chat: () => chat.setOpen(true),
+      'hang-up': () => void room.disconnect(),
     },
   )
 
@@ -267,7 +293,7 @@ export default function Call(props: {
 
   return (
     <div className={fullScreen.on ? 'call full' : 'call'} ref={call}>
-      <Duration room={room} />
+      <Duration since={since} />
       {room.state !== ConnectionState.Connected && (
         <div className="banner" role="status">Connection lost. Reconnecting…</div>
       )}
@@ -295,7 +321,10 @@ export default function Call(props: {
       )}
       {peek}
       {people.length === 1 && (
-        <AloneDialog onLeave={(byItself) => (byItself ? props.onAloneTooLong() : void room.disconnect())} />
+        <AloneDialog
+          onLeave={(byItself) => (byItself ? props.onAloneTooLong() : void room.disconnect())}
+          onAsk={setAloneUntil}
+        />
       )}
       {notice && <div className="notice" role="alert">{notice}</div>}
       <div className="controls">
@@ -395,6 +424,13 @@ export default function Call(props: {
     </div>
   )
 }
+
+/** Whether the browser is going to ask for permission first. */
+const mustAsk = (device: 'camera' | 'microphone') =>
+  navigator.permissions?.query({ name: device }).then(
+    ({ state }) => state === 'prompt',
+    () => false,
+  )
 
 async function stopSharing(room: Room) {
   const me = room.localParticipant
