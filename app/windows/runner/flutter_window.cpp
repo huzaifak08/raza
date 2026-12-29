@@ -10,7 +10,9 @@
 #include <string>
 #include <thread>
 
+#include "drawing.h"
 #include "flutter/generated_plugin_registrant.h"
+#include "sound.h"
 
 namespace {
 // wparam: how many updates the Store has. lparam: why it could not say.
@@ -19,6 +21,11 @@ constexpr UINT kStoreAnswer = WM_APP + 1;
 constexpr UINT kStoreProgress = WM_APP + 2;
 // wparam: a StorePackageUpdateState. lparam: why it could not even start.
 constexpr UINT kStoreInstalled = WM_APP + 3;
+
+// wparam: whether a sound could be played.
+constexpr UINT kSoundPlayed = WM_APP + 4;
+
+constexpr int kMuteShortcut = 1;
 
 namespace store = winrt::Windows::Services::Store;
 
@@ -100,7 +107,26 @@ bool FlutterWindow::OnCreate() {
       }
       return result->Success();
     }
+    if (call.method_name() == "defaultSpeaker") {
+      return result->Success(flutter::EncodableValue(DefaultSpeaker()));
+    }
+    if (call.method_name() == "playSound") {
+      const auto* given = std::get_if<flutter::EncodableMap>(call.arguments());
+      if (!given) {
+        return result->Error("arguments");
+      }
+      std::thread([file = Wide(Get<std::string>(*given, "file", "")),
+                   speaker = Get<std::string>(*given, "speaker", ""), window = GetHandle()] {
+        winrt::init_apartment();
+        const bool played = PlaySoundFile(file, speaker);
+        PostMessage(window, kSoundPlayed, played, 0);
+      }).detach();
+      return result->Success();
+    }
     const bool* on = std::get_if<bool>(call.arguments());
+    if (on && call.method_name() == "muteShortcut") {
+      return result->Success(flutter::EncodableValue(SetMuteShortcut(*on)));
+    }
     if (on && call.method_name() == "fullScreen") {
       SetFullScreen(*on);
     } else if (on && call.method_name() == "keepAwake") {
@@ -149,6 +175,11 @@ void FlutterWindow::SetFullScreen(bool on) {
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
   }
   full_screen_ = on;
+}
+
+bool FlutterWindow::SetMuteShortcut(bool on) {
+  UnregisterHotKey(GetHandle(), kMuteShortcut);
+  return on && RegisterHotKey(GetHandle(), kMuteShortcut, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'M');
 }
 
 void FlutterWindow::FindStoreUpdate(
@@ -218,6 +249,17 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         } else {
           result->Error("store", std::to_string(lparam));
         }
+      }
+      return 0;
+    case WM_HOTKEY:
+      if (wparam == kMuteShortcut && window_channel_) {
+        window_channel_->InvokeMethod("mute", nullptr);
+      }
+      return 0;
+    case kSoundPlayed:
+      if (window_channel_) {
+        window_channel_->InvokeMethod("soundPlayed",
+                                      std::make_unique<flutter::EncodableValue>(wparam != 0));
       }
       return 0;
     case kStoreProgress:

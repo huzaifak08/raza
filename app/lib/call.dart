@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show DesktopCapturerSource;
@@ -385,9 +386,11 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
     );
   }
 
+  String get _muteKeys => _meeting.muteShortcut ? ' (Ctrl+Alt+M, in any app)' : '';
+
   Widget _mic(double size) => RoundButton(
     icon: _meeting.micOn ? Icons.mic_none : Icons.mic_off,
-    label: _meeting.micOn ? 'Mute' : 'Unmute',
+    label: '${_meeting.micOn ? 'Mute' : 'Unmute'}$_muteKeys',
     style: _meeting.micOn ? RoundStyle.normal : RoundStyle.off,
     width: size,
     height: size,
@@ -420,29 +423,59 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
               children: [
                 _DeviceButton(
                   icon: _meeting.micOn ? Icons.mic_none : Icons.mic_off,
-                  label: _meeting.micOn ? 'Mute' : 'Unmute',
-                  device: 'microphone',
+                  label: '${_meeting.micOn ? 'Mute' : 'Unmute'}$_muteKeys',
+                  tooltip: 'Choose microphone and speaker',
                   on: _meeting.micOn,
                   onPressed: _meeting.toggleMic,
-                  devices: Hardware.instance.audioInputs,
-                  chosen: () => widget.settings.micId,
-                  onChosen: (id) {
-                    widget.settings.micId = id;
-                    unawaited(_meeting.chooseMic(id));
-                  },
+                  choices: [
+                    (
+                      title: 'Microphone',
+                      none: 'No microphone was found.',
+                      devices: Hardware.instance.audioInputs,
+                      withDefault: false,
+                      chosen: widget.settings.micId,
+                      onChosen: (id) {
+                        widget.settings.micId = id;
+                        unawaited(_meeting.chooseMic(id));
+                      },
+                    ),
+                    (
+                      title: 'Speaker',
+                      none: 'No speaker was found.',
+                      devices: Hardware.instance.audioOutputs,
+                      withDefault: true,
+                      chosen: widget.settings.speakerId,
+                      onChosen: (id) {
+                        widget.settings.speakerId = id;
+                        unawaited(_meeting.chooseSpeaker(id));
+                      },
+                    ),
+                  ],
+                  option: (
+                    text: 'Sounds for people and messages',
+                    on: widget.settings.sounds,
+                    onPressed: () => widget.settings.sounds = !widget.settings.sounds,
+                  ),
                 ),
                 _DeviceButton(
                   icon: _meeting.cameraOn ? Icons.videocam_outlined : Icons.videocam_off_outlined,
                   label: _meeting.cameraOn ? 'Turn camera off' : 'Turn camera on',
-                  device: 'camera',
+                  tooltip: 'Choose camera',
                   on: _meeting.cameraOn,
                   onPressed: _meeting.toggleCamera,
-                  devices: Hardware.instance.videoInputs,
-                  chosen: () => widget.settings.cameraId,
-                  onChosen: (id) {
-                    widget.settings.cameraId = id;
-                    unawaited(_meeting.chooseCamera(id));
-                  },
+                  choices: [
+                    (
+                      title: 'Camera',
+                      none: 'No camera was found.',
+                      devices: Hardware.instance.videoInputs,
+                      withDefault: false,
+                      chosen: widget.settings.cameraId,
+                      onChosen: (id) {
+                        widget.settings.cameraId = id;
+                        unawaited(_meeting.chooseCamera(id));
+                      },
+                    ),
+                  ],
                 ),
                 if (mine) ...[
                   RoundButton(
@@ -627,41 +660,60 @@ String durationText(Duration time) {
   return time.inHours > 0 ? '${time.inHours}:$minutesAndSeconds' : minutesAndSeconds;
 }
 
+/// One list of devices in a menu.
+typedef DeviceChoice = ({
+  String title,
+  String none,
+  Future<List<MediaDevice>> Function() devices,
+  bool withDefault,
+  String chosen,
+  void Function(String id) onChosen,
+});
+
 /// A mic or camera button, with an arrow that opens the list of devices to use.
 class _DeviceButton extends StatelessWidget {
   const _DeviceButton({
     required this.icon,
     required this.label,
-    required this.device,
+    required this.tooltip,
     required this.on,
     required this.onPressed,
-    required this.devices,
-    required this.chosen,
-    required this.onChosen,
+    required this.choices,
+    this.option,
   });
 
   final IconData icon;
   final String label;
-  final String device;
+  final String tooltip;
   final bool on;
   final VoidCallback onPressed;
-  final Future<List<MediaDevice>> Function() devices;
-  final String Function() chosen;
-  final void Function(String id) onChosen;
+  final List<DeviceChoice> choices;
+
+  /// Something to turn on or off, below the devices.
+  final ({String text, bool on, VoidCallback onPressed})? option;
 
   Future<void> _choose(BuildContext context) async {
-    List<MediaDevice> found;
-    try {
-      found = await devices();
-    } on Exception {
-      found = [];
+    final items = <PopupMenuEntry<VoidCallback>>[];
+    for (final choice in choices) {
+      List<MediaDevice> found;
+      try {
+        found = await choice.devices();
+      } on Exception {
+        found = [];
+      }
+      if (items.isNotEmpty) items.add(const PopupMenuDivider(height: 9));
+      items.addAll(deviceItems(choice, found));
+    }
+    if (option case final option?) {
+      items
+        ..add(const PopupMenuDivider(height: 9))
+        ..add(_item(option.text, checked: option.on, onPressed: option.onPressed));
     }
     if (!context.mounted) return;
     final box = context.findRenderObject()! as RenderBox;
     final corner = box.localToGlobal(Offset.zero);
-    final current = chosen();
-    final known = found.any((d) => d.deviceId == current);
-    final id = await showMenu<String>(
+    final height = items.fold(16.0, (sum, item) => sum + item.height);
+    final chosen = await showMenu<VoidCallback>(
       context: context,
       color: Look.panel,
       shape: RoundedRectangleBorder(
@@ -671,39 +723,13 @@ class _DeviceButton extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 360),
       position: RelativeRect.fromLTRB(
         corner.dx,
-        corner.dy - 32 - 48.0 * (found.isEmpty ? 1 : found.length),
+        math.max(8, corner.dy - 16 - height),
         corner.dx + 1,
         0,
       ),
-      items: [
-        if (found.isEmpty) PopupMenuItem(enabled: false, child: Text('No $device was found.')),
-        for (final (i, d) in found.indexed)
-          PopupMenuItem(
-            value: d.deviceId,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 10,
-              children: [
-                Icon(
-                  Icons.check,
-                  size: 20,
-                  color: (known ? d.deviceId == current : i == 0)
-                      ? Look.accentLight
-                      : Colors.transparent,
-                ),
-                Flexible(
-                  child: Text(
-                    d.label.isEmpty ? 'Device ${i + 1}' : d.label,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14.4),
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
+      items: items,
     );
-    if (id != null) onChosen(id);
+    chosen?.call();
   }
 
   @override
@@ -716,7 +742,7 @@ class _DeviceButton extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          tooltip: 'Choose $device',
+          tooltip: tooltip,
           onPressed: () => _choose(context),
           icon: const Icon(Icons.keyboard_arrow_up, size: 20),
           padding: EdgeInsets.zero,
@@ -738,6 +764,44 @@ class _DeviceButton extends StatelessWidget {
     ),
   );
 }
+
+List<PopupMenuEntry<VoidCallback>> deviceItems(DeviceChoice choice, List<MediaDevice> found) {
+  final known = found.any((d) => d.deviceId == choice.chosen);
+  return [
+    PopupMenuItem(
+      enabled: false,
+      height: 32,
+      child: Text(choice.title, style: const TextStyle(fontSize: 12.8, color: Look.muted)),
+    ),
+    if (found.isEmpty) PopupMenuItem(enabled: false, child: Text(choice.none)),
+    if (choice.withDefault && found.isNotEmpty)
+      _item('Default', checked: !known, onPressed: () => choice.onChosen('')),
+    for (final (i, d) in found.indexed)
+      _item(
+        d.label.isEmpty ? 'Device ${i + 1}' : d.label,
+        checked: known ? d.deviceId == choice.chosen : i == 0 && !choice.withDefault,
+        onPressed: () => choice.onChosen(d.deviceId),
+      ),
+  ];
+}
+
+PopupMenuItem<VoidCallback> _item(
+  String text, {
+  required bool checked,
+  required VoidCallback onPressed,
+}) => PopupMenuItem(
+  value: onPressed,
+  child: Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 10,
+    children: [
+      Icon(Icons.check, size: 20, color: checked ? Look.accentLight : Colors.transparent),
+      Flexible(
+        child: Text(text, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.4)),
+      ),
+    ],
+  ),
+);
 
 class _Tile extends StatelessWidget {
   const _Tile({

@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:livekit_client/livekit_client.dart' show ConnectionQuality;
+import 'package:livekit_client/livekit_client.dart' show ConnectionQuality, MediaDevice;
 import 'package:material_ui/material_ui.dart';
 import 'package:raza/alone.dart';
 import 'package:raza/api.dart';
@@ -362,12 +362,13 @@ void main() {
       int messages = 0,
       String? text,
       String? problem,
+      bool mic = true,
     }) => (
       time: '00:10',
       people: [for (final name in people) person(name)],
       presenter: presenter,
       presenting: presenting,
-      mic: true,
+      mic: mic,
       camera: false,
       cursors: true,
       busy: false,
@@ -392,6 +393,50 @@ void main() {
     expect(newsBetween(status(), status(reconnecting: true)), startsWith('Connection lost'));
     expect(newsBetween(status(reconnecting: true), status()), 'Connected again');
     expect(newsBetween(status(), status(problem: 'No mic')), 'No mic');
+    expect(newsBetween(status(), status(mic: false)), 'You are muted');
+    expect(newsBetween(status(mic: false), status()), 'Your microphone is on');
+  });
+
+  test('lists the speakers, with the default one first', () {
+    const found = [
+      MediaDevice('a', 'Speakers', 'audiooutput', null),
+      MediaDevice('b', 'Headphones', 'audiooutput', null),
+    ];
+    var chosen = '';
+    List<(String, bool)> list({required bool withDefault, bool none = false}) {
+      final items = deviceItems((
+        title: 'Speaker',
+        none: 'No speaker was found.',
+        devices: () async => found,
+        withDefault: withDefault,
+        chosen: chosen,
+        onChosen: (id) => chosen = id,
+      ), none ? [] : found);
+      return [
+        for (final item in items.whereType<PopupMenuItem<VoidCallback>>())
+          if (item.child case Row(:final children))
+            (
+              ((children[1] as Flexible).child as Text).data!,
+              (children[0] as Icon).color != Colors.transparent,
+            ),
+      ];
+    }
+
+    expect(list(withDefault: true), [
+      ('Default', true),
+      ('Speakers', false),
+      ('Headphones', false),
+    ]);
+    chosen = 'b';
+    expect(list(withDefault: true), [
+      ('Default', false),
+      ('Speakers', false),
+      ('Headphones', true),
+    ]);
+    chosen = 'unplugged';
+    expect(list(withDefault: true), contains(('Default', true)));
+    expect(list(withDefault: false), [('Speakers', true), ('Headphones', false)]);
+    expect(list(withDefault: true, none: true), isEmpty);
   });
 
   testWidgets('draws the island and knows where its buttons are', (tester) async {

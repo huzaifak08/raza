@@ -49,6 +49,14 @@ class Settings {
   };
   set islandX(double x) => _set('islandX', x);
 
+  /// Empty for the one Windows uses for calls.
+  String get speakerId => _text('speakerId');
+  set speakerId(String id) => _set('speakerId', id);
+
+  /// When someone joins or leaves, or a message arrives.
+  bool get sounds => _values['sounds'] != false;
+  set sounds(bool on) => _set('sounds', on);
+
   /// The people who were invited from here, latest first.
   List<String> get recentEmails => switch (_values['recentEmails']) {
     final List<Object?> list => list.whereType<String>().toList(),

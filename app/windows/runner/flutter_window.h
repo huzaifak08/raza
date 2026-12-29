@@ -49,6 +49,9 @@ class FlutterWindow : public Win32Window {
   void FindStoreUpdate(std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> store_result_;
 
+  // Mutes from any app during a call, if no other app uses the same keys.
+  bool SetMuteShortcut(bool on);
+
   // Waits until the Store has installed an update, which normally closes the app.
   std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> install_result_;
 };

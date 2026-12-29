@@ -116,6 +116,7 @@ class _PreJoinState extends State<PreJoin> {
         camera: _camera,
         micId: _known('audioinput', _settings.micId),
         cameraId: _known('videoinput', _settings.cameraId),
+        speakerId: _known('audiooutput', _settings.speakerId),
       ));
     } on RazaException catch (error) {
       if (!mounted) return;
@@ -212,6 +213,13 @@ class _PreJoinState extends State<PreJoin> {
         devices: _of('audioinput'),
         chosen: _known('audioinput', _settings.micId),
         onChosen: (id) => setState(() => _settings.micId = id),
+      ),
+      _DeviceMenu(
+        icon: Icons.volume_up_outlined,
+        label: 'Speaker to use',
+        devices: _of('audiooutput'),
+        chosen: _known('audiooutput', _settings.speakerId),
+        onChosen: (id) => setState(() => _settings.speakerId = id),
       ),
       _DeviceMenu(
         icon: Icons.videocam_outlined,

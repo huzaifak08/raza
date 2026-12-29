@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart' show ChangeNotifier, Color, ValueNotifier;
+import 'package:flutter/widgets.dart'
+    show AppLifecycleState, ChangeNotifier, Color, ValueNotifier, WidgetsBinding;
 import 'package:flutter_webrtc/flutter_webrtc.dart'
     show DesktopCapturerSource, SourceType, desktopCapturer;
 import 'package:livekit_client/livekit_client.dart';
@@ -30,15 +31,23 @@ const _speedEvery = Duration(minutes: 1);
 const _speedNotSoonerThan = Duration(seconds: 30);
 
 /// What was chosen before joining.
-typedef Choices = ({String name, bool mic, bool camera, String micId, String cameraId});
+typedef Choices = ({
+  String name,
+  bool mic,
+  bool camera,
+  String micId,
+  String cameraId,
+  String speakerId,
+});
 
 /// One call: joining, devices, sharing a screen, and passing the team's cursors on to Windows.
 class Meeting extends ChangeNotifier {
-  Meeting({this.cursorsInVideo = false, this.log});
+  Meeting({this.cursorsInVideo = false, this.log, this.onSound});
 
   /// Only for the automatic test: lets the viewers' video show the cursors.
   final bool cursorsInVideo;
   final void Function(Map<String, Object?> event)? log;
+  final void Function(CallSound sound)? onSound;
 
   final Room _room = createRoom(
     const RoomOptions(
@@ -72,6 +81,9 @@ class Meeting extends ChangeNotifier {
   /// Asks someone who may have forgotten to leave.
   late final Alone alone = Alone(({required byItself}) => leave(aloneTooLong: byItself));
   bool _aloneTooLong = false;
+
+  /// Whether Ctrl+Alt+M works, because no other app uses it.
+  bool muteShortcut = false;
 
   /// Set when the call is over.
   String? endedBecause;
@@ -134,9 +146,20 @@ class Meeting extends ChangeNotifier {
     _cameraId = choices.cameraId;
     unawaited(AppWindow.keepAwake(true));
     unawaited(_startDevices(choices));
+    unawaited(_startShortcut());
+  }
+
+  Future<void> _startShortcut() async {
+    muteShortcut = await AppWindow.muteShortcut(() {
+      log?.call({'event': 'mute-shortcut'});
+      unawaited(toggleMic());
+    });
+    log?.call({'event': 'shortcut', 'works': muteShortcut});
+    _changed();
   }
 
   Future<void> _startDevices(Choices choices) async {
+    if (choices.speakerId.isNotEmpty) await chooseSpeaker(choices.speakerId);
     if (choices.micId.isNotEmpty) await chooseMic(choices.micId);
     if (choices.mic) await toggleMic();
     if (choices.camera) await toggleCamera();
@@ -145,13 +168,19 @@ class Meeting extends ChangeNotifier {
   void _listen() {
     _events
       ..on<DataReceivedEvent>(_onData)
-      ..on<ParticipantConnectedEvent>((_) => _pickColour())
+      ..on<ParticipantConnectedEvent>((event) {
+        _pickColour();
+        // Also comes for the people who were here before.
+        final mine = _me?.joinedAt;
+        if (mine != null && event.participant.joinedAt.isAfter(mine)) onSound?.call(CallSound.join);
+      })
       ..on<ParticipantAttributesChanged>((event) {
         _pickColour();
         if (event.attributes.containsKey('speed')) unawaited(_adjust());
       })
       ..on<ParticipantDisconnectedEvent>((event) {
         final from = event.participant;
+        if (!reconnecting) onSound?.call(CallSound.leave);
         if (sharing) unawaited(_cursors.leave(from.identity));
         _pointings.add((from: from, pointing: const Pointing(PointingType.leave)));
       })
@@ -159,6 +188,7 @@ class Meeting extends ChangeNotifier {
       ..on<RoomDisconnectedEvent>((event) {
         _shared = null;
         _speedTimer?.cancel();
+        unawaited(AppWindow.muteShortcut(null));
         unawaited(_cursors.stop());
         unawaited(AppWindow.keepAwake(false));
         endedBecause = switch (event.reason) {
@@ -259,6 +289,10 @@ class Meeting extends ChangeNotifier {
         mine: false,
         text: text,
       );
+      // Someone who is looking at the chat sees it.
+      final looking =
+          chat.open && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      if (!looking) onSound?.call(CallSound.message);
     }
     if (event.topic != pointingTopic) return;
     final pointing = Pointing.read(event.data);
@@ -454,6 +488,18 @@ class Meeting extends ChangeNotifier {
   Future<void> chooseMic(String id) async {
     for (final device in await Hardware.instance.audioInputs()) {
       if (device.deviceId == id) await _room.setAudioInputDevice(device);
+    }
+  }
+
+  Future<void> chooseSpeaker(String id) async {
+    try {
+      final wanted = id.isEmpty ? await AppWindow.defaultSpeaker() : id;
+      for (final device in await Hardware.instance.audioOutputs()) {
+        if (device.deviceId == wanted) await _room.setAudioOutputDevice(device);
+      }
+    } on Exception catch (error) {
+      log?.call({'event': 'speaker-problem', 'error': '$error'});
+      notice.value = 'Could not use that speaker. Is it plugged in?';
     }
   }
 

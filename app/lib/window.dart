@@ -1,10 +1,59 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
+
+/// Short notes made for Raza, in sounds/.
+enum CallSound { join, leave, message }
 
 enum StoreInstall { done, cancelled, failed }
 
 /// The app's own window (windows/runner/flutter_window.cpp).
 abstract final class AppWindow {
   static const _channel = MethodChannel('raza/window');
+
+  static void Function(int percent)? _onStoreProgress;
+  static void Function()? _onMute;
+  static void Function(bool played)? onSoundPlayed;
+
+  static void _listen() => _channel.setMethodCallHandler((call) async {
+    switch (call.method) {
+      case 'storeProgress':
+        _onStoreProgress?.call(call.arguments as int);
+      case 'mute':
+        _onMute?.call();
+      case 'soundPlayed':
+        onSoundPlayed?.call(call.arguments as bool);
+    }
+  });
+
+  /// Ctrl+Alt+M in any app. Returns false if another app uses that already. Null turns it off.
+  static Future<bool> muteShortcut(void Function()? onMute) async {
+    _listen();
+    _onMute = onMute;
+    try {
+      return await _channel.invokeMethod<bool>('muteShortcut', onMute != null) ?? false;
+    } on MissingPluginException {
+      return false; // not on Windows
+    }
+  }
+
+  /// The one Windows uses for calls, or empty.
+  static Future<String> defaultSpeaker() async =>
+      await _channel.invokeMethod<String>('defaultSpeaker') ?? '';
+
+  /// On the [speaker] with this id, or on the default one.
+  static Future<void> playSound(CallSound sound, String speaker) async {
+    _listen();
+    final folder = File(Platform.resolvedExecutable).parent.path;
+    try {
+      await _channel.invokeMethod<void>('playSound', {
+        'file': '$folder/data/flutter_assets/sounds/${sound.name}.wav',
+        'speaker': speaker,
+      });
+    } on MissingPluginException {
+      // Not on Windows.
+    }
+  }
 
   static Future<void> fullScreen(bool on) => _channel.invokeMethod('fullScreen', on);
 
@@ -18,9 +67,8 @@ abstract final class AppWindow {
   /// Windows asks for permission, installs that version and closes the app. Tells how it ended if
   /// the app is still open then.
   static Future<StoreInstall> installStoreUpdate(void Function(int percent) onProgress) async {
-    _channel.setMethodCallHandler((call) async {
-      if (call.method == 'storeProgress') onProgress(call.arguments as int);
-    });
+    _listen();
+    _onStoreProgress = onProgress;
     try {
       // Windows.Services.Store.StorePackageUpdateState
       return switch (await _channel.invokeMethod<int>('installStoreUpdate')) {
@@ -29,7 +77,7 @@ abstract final class AppWindow {
         _ => StoreInstall.failed,
       };
     } finally {
-      _channel.setMethodCallHandler(null);
+      _onStoreProgress = null;
     }
   }
 

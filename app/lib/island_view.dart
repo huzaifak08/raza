@@ -38,6 +38,7 @@ String? newsBetween(IslandStatus before, IslandStatus now) {
   if (now.reconnecting != before.reconnecting) {
     return now.reconnecting ? 'Connection lost. Reconnecting…' : 'Connected again';
   }
+  if (now.mic != before.mic) return now.mic ? 'Your microphone is on' : 'You are muted';
   final then = {for (final p in before.people) p.id};
   final here = {for (final p in now.people) p.id};
   final joined = [

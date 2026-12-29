@@ -132,6 +132,35 @@ async function installStoreVersion() {
   execSync('taskkill /F /IM raza.exe')
 }
 
+/** Mutes with the keyboard while another app is in front, and tells about people and messages. */
+async function shortcutAndSounds(events, bina, cem) {
+  const sounds = () => events().filter((e) => e.event === 'play').map((e) => e.sound)
+  // Bina and Cem were there before the app, so they did not just join.
+  assert(!sounds().includes('join') && !sounds().includes('leave'), sounds().join())
+  assert(sounds().includes('message'), 'no sound for the messages')
+  const { works } = events().find((e) => e.event === 'shortcut')
+  assert(works, 'the shortcut is taken')
+  const press = () =>
+    powershell(`
+      Add-Type -Name K -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);'
+      [void][W.U]::ShowWindow($w, 6); Start-Sleep -Milliseconds 500
+      foreach ($k in 0x11, 0x12, 0x4D) { [W.K]::keybd_event($k, 0, 0, [UIntPtr]::Zero) }
+      Start-Sleep -Milliseconds 100
+      foreach ($k in 0x4D, 0x12, 0x11) { [W.K]::keybd_event($k, 0, 2, [UIntPtr]::Zero) }`)
+  press()
+  await until('the shortcut arrives', () => events().find((e) => e.event === 'mute-shortcut'))
+  await sleep(1500)
+  picture('shortcut')
+  const muted = await bina.locator('.tile', { hasText: 'App' }).innerText()
+  console.log('after Ctrl+Alt+M:', JSON.stringify(muted), JSON.stringify(events().filter((e) => e.event === 'mic-problem')))
+
+  await cem.getByRole('button', { name: 'Leave' }).click()
+  await until('a sound for leaving', () => sounds().includes('leave'))
+  const again = await until('Windows answers', () => events().findLast((e) => e.event === 'sound'))
+  console.log('sounds:', sounds().join(', '), '| played:', again.played, '(GitHub has no speaker)')
+  ok('Ctrl+Alt+M arrives from another app, and there are sounds for messages and leaving')
+}
+
 /** The small meeting window above other apps, while the app is minimized. */
 async function island(events, website, width, height) {
   let from = events().length
@@ -291,6 +320,11 @@ test(async () => {
     picture('chat')
     keys('{ESC}')
     ok('chat works both ways')
+    click(middle - 248, buttons) // the arrow next to the microphone
+    await sleep(1000)
+    picture('devices')
+    keys('{ESC}')
+    await sleep(500)
 
     await cem.getByRole('button', { name: 'Share screen' }).click()
     const watching = await until('the app shows the screen', () => events().find((e) => e.event === 'watching'))
@@ -331,6 +365,8 @@ test(async () => {
     await island(events, bina, w, h)
     const problems = events().filter((e) => /problem|failed/.test(e.event))
     assert.deepEqual(problems, [])
+
+    await shortcutAndSounds(events, bina, cem)
   } catch (error) {
     console.log('app log:', JSON.stringify(events().slice(-15)))
     picture('failed')

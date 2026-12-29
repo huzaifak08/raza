@@ -146,13 +146,18 @@ class _RootState extends State<Root> {
       camera: options.camera,
       micId: '',
       cameraId: '',
+      speakerId: '',
     ));
     final meeting = _meeting;
     if (options.share && meeting != null) await meeting.share((await meeting.screens()).first);
   }
 
   Future<void> _join(Choices choices) async {
-    final meeting = Meeting(cursorsInVideo: widget.options.inVideo, log: widget.options.log);
+    final meeting = Meeting(
+      cursorsInVideo: widget.options.inVideo,
+      log: widget.options.log,
+      onSound: _play,
+    );
     try {
       await meeting.join(_link!, choices);
     } on RazaException {
@@ -165,6 +170,16 @@ class _RootState extends State<Root> {
       _meeting = meeting;
       _message = null;
     });
+  }
+
+  void _play(CallSound sound) {
+    if (!_settings.sounds) return;
+    final log = widget.options.log;
+    if (log != null) {
+      AppWindow.onSoundPlayed = (played) => log({'event': 'sound', 'played': played});
+      log({'event': 'play', 'sound': sound.name});
+    }
+    unawaited(AppWindow.playSound(sound, _settings.speakerId));
   }
 
   void _onChange() {
