@@ -189,6 +189,33 @@ async function island(events, website, width, height) {
   // The videos are back.
   await website.getByRole('button', { name: 'Turn camera off' }).waitFor()
   picture('island-gone')
+
+  // Not minimized, but behind a window that covers the whole screen. The videos go on there.
+  from = events().length
+  const cover = await chromium.launch({ headless: false })
+  try {
+    const page = await (await cover.newContext({ viewport: null })).newPage()
+    await page.goto('data:text/html,<body style="background:%23cde"><h1>Another app')
+    const session = await page.context().newCDPSession(page)
+    const { windowId } = await session.send('Browser.getWindowForTarget')
+    for (const windowState of ['minimized', 'normal', 'maximized']) {
+      await session.send('Browser.setWindowBounds', { windowId, bounds: { windowState } })
+      await sleep(400)
+    }
+    await shows('small')
+    await sleep(3000)
+    from = events().length
+    await website.getByLabel('Message', { exact: true }).fill('And behind another app?')
+    await website.keyboard.press('Enter')
+    const covered = await shows('news', 'behind another app')
+    const sent = events().slice(from).find((e) => e.event === 'chat')
+    console.log(`island: behind another app, a message took ${covered.at - sent.at} ms`)
+    await sleep(400)
+    picture('island-covered')
+    assert(covered.at - sent.at < 1000, 'the island is slow behind another app')
+  } finally {
+    await cover.close()
+  }
   const all = events().filter((e) => e.event === 'island')
   console.log('island: ms to draw', all.map((e) => `${e.view} ${e.took}`).join(', '))
   assert(news.at - chat.at < 1000 && all.every((e) => e.took < 1000), 'the island is slow')
