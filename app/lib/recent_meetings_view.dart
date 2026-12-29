@@ -169,6 +169,7 @@ class _RecentMeetingsState extends State<RecentMeetings> {
     tooltip: '$label ${m.title}',
     constraints: const BoxConstraints.tightFor(width: 34, height: 34),
     padding: EdgeInsets.zero,
+    style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
     onPressed: onPressed,
   );
 }
