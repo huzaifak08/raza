@@ -45,6 +45,12 @@ Name: desktop; Description: "Put Raza on the desktop"
 Name: "{autoprograms}\Raza"; Filename: "{app}\raza.exe"
 Name: "{autodesktop}\Raza"; Filename: "{app}\raza.exe"; Tasks: desktop
 
+[Registry]
+; "Open in the app" on the website.
+Root: HKCU; Subkey: "Software\Classes\raza"; ValueType: string; ValueData: "URL:Raza"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\raza"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\raza\shell\open\command"; ValueType: string; ValueData: """{app}\raza.exe"" ""%1"""
+
 [Run]
 ; Also after an update, which runs without questions.
 Filename: "{app}\raza.exe"; Description: "Open Raza"; Flags: nowait postinstall

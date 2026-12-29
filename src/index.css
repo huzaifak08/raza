@@ -195,6 +195,24 @@ button.round.leave { width: 4.5rem; background: #dc362e; }
   backdrop-filter: blur(40px) saturate(160%);
   box-shadow: 0 8px 32px #0006, 0 4px 16px #0003;
 }
+/* Next to each other if there is room. */
+.home-cards { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 1.25rem; width: 100%; }
+.rejoin { display: flex; align-items: center; gap: 1rem; max-width: 100%; padding: 0.5rem 0.5rem 0.5rem 1.25rem; border-radius: 2.25rem; background: var(--glass-strong); }
+.rejoin p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rejoin .button { flex: none; padding: 0.6rem 1.25rem; }
+.recent-meetings { gap: 0.75rem; }
+.recent-meetings h2 { margin: 0; font-size: 1.1rem; }
+.recent-meetings ul { display: grid; gap: 0.25rem; margin: 0 -0.75rem; padding: 0; list-style: none; }
+.recent-meetings li { display: flex; align-items: center; min-width: 0; min-height: 3.5rem; border-radius: 0.9rem; }
+.recent-meetings li:has(input) { padding: 0 0.75rem; }
+.recent-meetings li a { flex: 1; display: grid; gap: 0.1rem; min-width: 0; padding: 0.5rem 0.75rem; color: inherit; text-decoration: none; }
+.recent-meetings li a > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-meetings li button { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0; background: none; color: var(--soft); }
+.recent-meetings li button .icon { width: 1.1rem; height: 1.1rem; }
+.recent-meetings li button.pinned { color: var(--accent-light); }
+.recent-end { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.25rem; }
+.recent-end button { flex: none; padding: 0.4rem 0.9rem; }
+@media (hover: hover) { .recent-meetings li:hover { background: var(--glass); } .recent-meetings li button:hover { background: var(--button-hover); } }
 .card.wide { max-width: 58rem; grid-template-columns: 1.35fr 1fr; gap: 1.5rem; align-items: center; }
 .card .muted { color: #bdbdbd; }
 .join { display: grid; gap: 1.1rem; min-width: 0; }

@@ -139,6 +139,47 @@ async function installStoreVersion() {
   execSync('taskkill /F /IM raza.exe')
 }
 
+/** Opens meeting links as a browser does, with the app open and closed. */
+async function links(events) {
+  const count = () => execSync('tasklist /FI "IMAGENAME eq raza.exe" /NH').toString().match(/raza\.exe/g)?.length ?? 0
+  const open = (link) => powershell(`Start-Process '${link}'`)
+  const front = () => powershell('"$([W.U]::GetForegroundWindow() -eq $w)"') === 'True'
+  assert.equal(count(), 1)
+  open(`raza://m/${'ab'.repeat(20)}`)
+  const { valid } = await until('the link arrives', () => events().find((e) => e.event === 'link'))
+  assert(valid)
+  await sleep(1500)
+  picture('link-in-call') // asks before it leaves the call
+  assert(front(), 'the app comes to the front')
+  assert.equal(count(), 1, 'still one Raza')
+  ok('a link opens in the app that is in a call')
+
+  execSync('taskkill /F /IM raza.exe')
+  await sleep(1000)
+  open(`raza://m/${'ab'.repeat(20)}`)
+  await until('the link starts the app', running)
+  await sleep(4000)
+  picture('link-start') // ready to join
+  // Opened from the Start menu: only comes to the front, on the page where it was.
+  powershell('[void][W.U]::ShowWindow($w, 6)')
+  spawn(app, [], { detached: true, stdio: 'ignore' }).unref()
+  await until('it comes to the front', front)
+  await sleep(1000)
+  assert.equal(count(), 1, 'only one Raza')
+  open(`raza://m/${'ab'.repeat(20)}`)
+  await sleep(2500)
+  assert.equal(count(), 1, 'only one Raza')
+  execSync('taskkill /F /IM raza.exe')
+  await sleep(1000)
+  if (fromStore) powershell('$p = Get-AppxPackage huzaifak08.RazaMeet; Start-Process ("shell:AppsFolder\\" + $p.PackageFamilyName + "!Raza")')
+  else spawn(app, [], { detached: true, stdio: 'ignore' }).unref()
+  await until('it opens', running)
+  await sleep(4000)
+  picture('recent') // the test meeting is in the list, and can be rejoined
+  execSync('taskkill /F /IM raza.exe')
+  ok('links start the app, there is only one Raza, and it knows the last meeting')
+}
+
 /** Mutes with the keyboard while another app is in front, and tells about people and messages. */
 async function shortcutAndSounds(events, bina, cem) {
   const sounds = () => events().filter((e) => e.event === 'play').map((e) => e.sound)
@@ -379,6 +420,7 @@ test(async () => {
     assert.deepEqual(problems, [])
 
     await shortcutAndSounds(events, bina, cem)
+    await links(events)
   } catch (error) {
     console.log('app log:', JSON.stringify(events().slice(-15)))
     picture('failed')

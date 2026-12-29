@@ -7,6 +7,7 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <string>
 
 #include "cursor_overlay.h"
 #include "island.h"
@@ -16,7 +17,8 @@
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  explicit FlutterWindow(const flutter::DartProject& project);
+  // |link| is the meeting link it was opened with, or empty.
+  FlutterWindow(const flutter::DartProject& project, const std::string& link);
   virtual ~FlutterWindow();
 
  protected:
@@ -48,6 +50,9 @@ class FlutterWindow : public Win32Window {
   // Asks the Store in the background. MessageHandler passes the answer on.
   void FindStoreUpdate(std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> store_result_;
+
+  // A meeting link that Dart has not taken yet.
+  std::string link_;
 
   // Mutes from any app during a call, if no other app uses the same keys.
   bool SetMuteShortcut(bool on);

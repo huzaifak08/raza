@@ -9,9 +9,11 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 
 #include "drawing.h"
 #include "flutter/generated_plugin_registrant.h"
+#include "one_window.h"
 #include "sound.h"
 
 namespace {
@@ -63,8 +65,8 @@ winrt::fire_and_forget InstallStoreUpdate(HWND window) {
 }
 }  // namespace
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project, const std::string& link)
+    : project_(project), link_(link) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -106,6 +108,10 @@ bool FlutterWindow::OnCreate() {
         store_install.Cancel();
       }
       return result->Success();
+    }
+    if (call.method_name() == "takeLink") {
+      const std::string link = std::exchange(link_, "");
+      return result->Success(flutter::EncodableValue(link));
     }
     if (call.method_name() == "defaultSpeaker") {
       return result->Success(flutter::EncodableValue(DefaultSpeaker()));
@@ -251,6 +257,21 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         }
       }
       return 0;
+    case WM_COPYDATA:  // Raza was opened again, perhaps with a link
+      if (const auto link = LinkFromMessage(lparam)) {
+        if (IsIconic(hwnd)) {
+          ShowWindow(hwnd, SW_RESTORE);
+        }
+        SetForegroundWindow(hwnd);
+        if (!link->empty()) {
+          link_ = *link;
+          if (window_channel_) {
+            window_channel_->InvokeMethod("link", nullptr);
+          }
+        }
+        return TRUE;
+      }
+      break;
     case WM_HOTKEY:
       if (wparam == kMuteShortcut && window_channel_) {
         window_channel_->InvokeMethod("mute", nullptr);

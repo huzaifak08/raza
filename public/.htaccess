@@ -4,3 +4,8 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteCond %{REQUEST_URI} !^/api/
 RewriteRule ^ index.html [L]
+
+# Lets the Windows app from the Store open meeting links (app/windows/store/AppxManifest.xml).
+<Files "windows-app-web-link">
+  ForceType application/json
+</Files>

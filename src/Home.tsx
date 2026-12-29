@@ -2,10 +2,10 @@ import { mdiMicrosoftWindows } from '@mdi/js'
 import { useState, type FormEvent } from 'react'
 import { createMeeting, errorText } from './api.ts'
 import { Icon } from './IconButton.tsx'
+import { WINDOWS_APP } from './OpenInApp.tsx'
 import Page from './Page.tsx'
+import RecentMeetings, { Rejoin } from './RecentMeetings.tsx'
 
-/** The Microsoft Store: signed, so Windows shows no warning, and it installs updates. */
-const WINDOWS_APP = 'https://apps.microsoft.com/detail/9P3VDC75N1V5'
 /** Needs no Store or Microsoft account, but is not signed (.github/workflows/windows.yml). */
 const INSTALLER = 'https://github.com/huzaifak08/raza/releases/latest/download/raza-setup.exe'
 
@@ -50,21 +50,25 @@ export default function Home() {
         Meet, share and point at things <em>together</em>
       </h1>
       <p className="lead">Share your screen and see everyone’s cursor on it, each with a name.</p>
-      <form className="card" onSubmit={submit}>
-        <label>
-          Team password
-          <input
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary" disabled={busy}>{busy ? 'Creating…' : 'New meeting'}</button>
-        <p className="muted small">Joining someone else’s meeting? Just open the link they sent you.</p>
-      </form>
+      <Rejoin />
+      <div className="home-cards">
+        <form className="card" onSubmit={submit}>
+          <label>
+            Team password
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="primary" disabled={busy}>{busy ? 'Creating…' : 'New meeting'}</button>
+          <p className="muted small">Joining someone else’s meeting? Just open the link they sent you.</p>
+        </form>
+        <RecentMeetings />
+      </div>
     </Page>
   )
 }

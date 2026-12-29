@@ -1,13 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'recent_meetings.dart';
+import 'recent_meetings_view.dart';
+import 'settings.dart';
 import 'theme.dart';
 import 'update_dialog.dart';
 import 'updates.dart';
 
 /// Start a meeting with the team password, or join one with its link.
 class Home extends StatefulWidget {
-  const Home({super.key, required this.onMeeting, required this.updates});
+  const Home({super.key, required this.onMeeting, required this.updates, required this.settings});
+  final Settings settings;
   final void Function(MeetingLink link) onMeeting;
   final Updates updates;
 
@@ -99,48 +103,59 @@ class _HomeState extends State<Home> {
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 16, height: 1.5, color: Color(0xffb8b8b8)),
         ),
-        GlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 14,
-            children: [
-              Labelled(
-                'Meeting link',
-                child: TextField(
-                  controller: _link,
-                  autofocus: true,
-                  decoration: const InputDecoration(hintText: 'Paste the link you got'),
-                  onSubmitted: (_) => _join(),
-                ),
-              ),
-              if (_linkError case final error?) ErrorText(error),
-              FilledButton(onPressed: _join, child: const Text('Join')),
-              const Row(
-                spacing: 12,
+        if (toRejoin(widget.settings.recentMeetings, DateTime.now()) case final meeting?)
+          Rejoin(meeting: meeting, onMeeting: widget.onMeeting),
+        // Next to each other if there is room.
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 20,
+          runSpacing: 20,
+          children: [
+            GlassCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 14,
                 children: [
-                  Expanded(child: Divider(color: Look.line)),
-                  Text('or start your own', style: TextStyle(fontSize: 14, color: Look.muted)),
-                  Expanded(child: Divider(color: Look.line)),
+                  Labelled(
+                    'Meeting link',
+                    child: TextField(
+                      controller: _link,
+                      autofocus: true,
+                      decoration: const InputDecoration(hintText: 'Paste the link you got'),
+                      onSubmitted: (_) => _join(),
+                    ),
+                  ),
+                  if (_linkError case final error?) ErrorText(error),
+                  FilledButton(onPressed: _join, child: const Text('Join')),
+                  const Row(
+                    spacing: 12,
+                    children: [
+                      Expanded(child: Divider(color: Look.line)),
+                      Text('or start your own', style: TextStyle(fontSize: 14, color: Look.muted)),
+                      Expanded(child: Divider(color: Look.line)),
+                    ],
+                  ),
+                  Labelled(
+                    'Team password',
+                    child: TextField(
+                      controller: _password,
+                      obscureText: true,
+                      onSubmitted: (_) => _create(),
+                    ),
+                  ),
+                  if (_passwordError case final error?) ErrorText(error),
+                  ListenableBuilder(
+                    listenable: _password,
+                    builder: (context, _) => TextButton(
+                      onPressed: _creating || _password.text.isEmpty ? null : _create,
+                      child: Text(_creating ? 'Creating…' : 'New meeting'),
+                    ),
+                  ),
                 ],
               ),
-              Labelled(
-                'Team password',
-                child: TextField(
-                  controller: _password,
-                  obscureText: true,
-                  onSubmitted: (_) => _create(),
-                ),
-              ),
-              if (_passwordError case final error?) ErrorText(error),
-              ListenableBuilder(
-                listenable: _password,
-                builder: (context, _) => TextButton(
-                  onPressed: _creating || _password.text.isEmpty ? null : _create,
-                  child: Text(_creating ? 'Creating…' : 'New meeting'),
-                ),
-              ),
-            ],
-          ),
+            ),
+            RecentMeetings(settings: widget.settings, onMeeting: widget.onMeeting),
+          ],
         ),
         if (version.isNotEmpty)
           const Text('Version $version', style: TextStyle(fontSize: 12, color: Look.muted)),

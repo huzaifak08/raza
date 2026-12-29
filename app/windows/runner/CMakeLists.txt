@@ -11,6 +11,7 @@ add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "island.cpp"
   "main.cpp"
+  "one_window.cpp"
   "sound.cpp"
   "utils.cpp"
   "win32_window.cpp"

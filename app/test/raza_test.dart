@@ -19,6 +19,8 @@ import 'package:raza/main.dart';
 import 'package:raza/offscreen.dart';
 import 'package:raza/pointing.dart';
 import 'package:raza/recent_emails.dart';
+import 'package:raza/recent_meetings.dart';
+import 'package:raza/recent_meetings_view.dart';
 import 'package:raza/screen_quality.dart';
 import 'package:raza/settings.dart';
 import 'package:raza/upload_speed.dart';
@@ -179,13 +181,17 @@ void main() {
 
   testWidgets('asks to update once, and keeps a button after Later', (tester) async {
     final opened = <String>[];
+    var inStore = false;
+    var storeOpens = true;
     final updates = Updates(
       current: '1.0.54',
       fromStore: true,
       supported: true,
-      start: (program, arguments) async => opened.addAll(arguments),
+      open: (page) async {
+        opened.add('$page');
+        return storeOpens;
+      },
     );
-    var inStore = false;
     var cancelled = false;
     var installation = Completer<int>();
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -205,7 +211,7 @@ void main() {
           children: [
             Material(child: UpdateButton(updates)),
             Expanded(
-              child: Home(updates: updates, onMeeting: (_) {}),
+              child: Home(updates: updates, settings: Settings.load(), onMeeting: (_) {}),
             ),
           ],
         ),
@@ -250,6 +256,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(opened.single, startsWith('ms-windows-store://pdp/'));
     expect(find.textContaining('Press Update there'), findsOneWidget);
+
+    storeOpens = false;
+    installation = Completer()..complete(5);
+    await tester.tap(find.text('Update now'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Could not open the Store'), findsOneWidget);
 
     installation = Completer();
     await tester.tap(find.text('Update now'));
@@ -437,6 +449,114 @@ void main() {
     expect(list(withDefault: true), contains(('Default', true)));
     expect(list(withDefault: false), [('Speakers', true), ('Headphones', false)]);
     expect(list(withDefault: true, none: true), isEmpty);
+  });
+
+  MeetingLink meetingLink(int n) => MeetingLink(MeetingLink.live, '$n' * 40);
+
+  test('understands the links that open the app', () {
+    final id = 'a1' * 20;
+    expect('${MeetingLink.parse('raza://m/$id')}', 'https://raza.huzaifakhan.com/m/$id');
+    expect(
+      MeetingLink.parse('raza://m/$id/'),
+      MeetingLink.parse('https://raza.huzaifakhan.com/m/$id'),
+    );
+    for (final bad in [
+      'raza://m/',
+      'raza://x/$id',
+      'raza://m/$id/../x',
+      'raza:$id',
+      'https://example.com/m/$id',
+    ]) {
+      expect(MeetingLink.parse(bad), isNull, reason: bad);
+    }
+  });
+
+  test('remembers the last meetings', () {
+    final start = DateTime(2026, 12, 29, 14, 5);
+    var list = <RecentMeeting>[];
+    for (var i = 1; i <= 7; i++) {
+      final at = start.add(Duration(hours: i));
+      list = rememberMeeting(list, meetingLink(i), at: at, now: at, people: const []);
+      if (i == 1) list = [list.single.copyWith(name: 'Standup', pinned: true)];
+    }
+    expect(
+      [for (final m in list) m.link.meeting[0]].join(),
+      '176543',
+    ); // the pinned one and the last 5
+    // Written and read again.
+    final settings = Settings.load()..recentMeetings = list;
+    expect(settings.recentMeetings.first.name, 'Standup');
+
+    // A call that goes on keeps its name.
+    list = rememberMeeting(
+      list,
+      meetingLink(1),
+      at: start,
+      now: start.add(const Duration(minutes: 65)),
+      people: ['Ali', 'Sara'],
+    );
+    final standup = list.first;
+    expect((standup.title, standup.pinned), ('Standup', true));
+    expect(standup.details(start), 'Today 14:05 · 1 h 5 min · Ali, Sara');
+    expect(standup.copyWith(name: '').title, 'With Ali, Sara');
+    expect(
+      standup.copyWith(name: '', lasted: Duration.zero).details(start.add(const Duration(days: 1))),
+      'Yesterday 14:05 · under 1 min',
+    );
+    expect(standup.details(DateTime(2027)), startsWith('29 Dec 14:05'));
+
+    expect(toRejoin([standup], standup.left.add(const Duration(minutes: 9))), standup);
+    expect(toRejoin([standup], standup.left.add(const Duration(minutes: 10))), isNull);
+
+    settings.recentMeetings = [standup];
+    expect(RecentMeeting.read({'link': 'https://example.com'}), isNull);
+    expect(RecentMeeting.read('broken'), isNull);
+  });
+
+  testWidgets('names, pins, opens and removes recent meetings', (tester) async {
+    final now = DateTime.now();
+    final settings = Settings.load();
+    settings.recentMeetings = [
+      for (var i = 1; i <= 3; i++)
+        RecentMeeting(
+          link: meetingLink(i),
+          at: now.subtract(Duration(hours: i)),
+          people: ['Person $i'],
+        ),
+    ];
+    final opened = <MeetingLink>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: razaTheme,
+        home: Material(
+          child: RecentMeetings(settings: settings, onMeeting: opened.add),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Name With Person 2'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), ' Daily standup ');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Pin Daily standup'));
+    await tester.pumpAndSettle();
+    expect(settings.recentMeetings.first.name, 'Daily standup');
+    expect(find.byTooltip('Remove Daily standup'), findsNothing);
+
+    await tester.tap(find.byTooltip('Name Daily standup'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'Something else');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Daily standup'));
+    expect(opened.single, meetingLink(2));
+
+    await tester.tap(find.byTooltip('Remove With Person 1'));
+    await tester.pumpAndSettle();
+    expect(settings.recentMeetings, hasLength(2));
+    await tester.tap(find.text('Clear all but pinned'));
+    await tester.pumpAndSettle();
+    expect(settings.recentMeetings.single.name, 'Daily standup');
   });
 
   testWidgets('draws the island and knows where its buttons are', (tester) async {

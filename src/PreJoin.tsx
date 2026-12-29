@@ -16,6 +16,7 @@ import { errorText } from './api.ts'
 import ExtensionDialog from './ExtensionDialog.tsx'
 import { Icon, IconButton } from './IconButton.tsx'
 import { deviceErrorText, mirrorClass } from './media.ts'
+import OpenInApp from './OpenInApp.tsx'
 import Page from './Page.tsx'
 
 export type Choices = {
@@ -36,7 +37,10 @@ function loadChoices(): Choices {
   }
 }
 
-export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Promise<void> }) {
+export default function PreJoin({ meeting, onJoin }: {
+  meeting: string
+  onJoin: (choices: Choices) => Promise<void>
+}) {
   const [choices, setChoices] = useState(loadChoices)
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
   const [cameraTrack, setCameraTrack] = useState<LocalVideoTrack>()
@@ -112,7 +116,7 @@ export default function PreJoin({ onJoin }: { onJoin: (choices: Choices) => Prom
   const list = (kind: MediaDeviceKind) => devices.filter((d) => d.kind === kind && d.deviceId)
 
   return (
-    <Page>
+    <Page corner={<OpenInApp meeting={meeting} />}>
       <form className="card wide" onSubmit={submit}>
         <div className="preview">
           {camera && !cameraError ? (

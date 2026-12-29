@@ -10,6 +10,7 @@ import 'home.dart';
 import 'island.dart';
 import 'meeting.dart';
 import 'pre_join.dart';
+import 'recent_meetings.dart';
 import 'settings.dart';
 import 'theme.dart';
 import 'update_dialog.dart';
@@ -103,6 +104,15 @@ class _RootState extends State<Root> {
   /// Why the last call ended.
   String? _message;
 
+  /// A meeting to open once this one is left, or once joining is over.
+  MeetingLink? _next;
+  bool _joining = false;
+
+  /// For the list of recent meetings.
+  late DateTime _joinedAt;
+  final Set<String> _people = {};
+  Timer? _save;
+
   @override
   void initState() {
     super.initState();
@@ -113,10 +123,12 @@ class _RootState extends State<Root> {
     } else {
       unawaited(_updates.check());
     }
+    unawaited(AppWindow.openLinks(_openLink));
   }
 
   @override
   void dispose() {
+    _save?.cancel();
     _updates.dispose();
     super.dispose();
   }
@@ -152,7 +164,83 @@ class _RootState extends State<Root> {
     if (options.share && meeting != null) await meeting.share((await meeting.screens()).first);
   }
 
+  /// Someone opened a meeting link while the app was open, or with it.
+  void _openLink(String text) {
+    final link = MeetingLink.parse(text);
+    widget.options.log?.call({'event': 'link', 'valid': link != null});
+    if (link == null) return;
+    final meeting = _meeting;
+    if (_joining || meeting != null && _next != null) {
+      _next = link; // the question is already on the screen, or comes after joining
+    } else if (meeting == null) {
+      if (_updates.installing) return; // the app is about to close
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      setState(() {
+        _link = link;
+        _message = null;
+      });
+    } else if (link != meeting.link) {
+      _next = link;
+      unawaited(_askToSwitch(meeting));
+    }
+  }
+
+  Future<void> _askToSwitch(Meeting meeting) async {
+    final leave = await showDialog<bool>(context: context, builder: (_) => const SwitchDialog());
+    if (leave == true && _meeting == meeting) return meeting.leave(); // then _onChange opens it
+    if (_meeting != null) _next = null;
+  }
+
   Future<void> _join(Choices choices) async {
+    _joining = true;
+    try {
+      await _joinNow(choices);
+    } finally {
+      _joining = false;
+      final next = _next;
+      _next = null;
+      if (next != null && mounted) _openLink('$next');
+    }
+  }
+
+  void _remember([Meeting? ended]) {
+    final meeting = ended ?? _meeting;
+    if (meeting == null) return;
+    _settings.recentMeetings = rememberMeeting(
+      _settings.recentMeetings,
+      meeting.link,
+      at: _joinedAt,
+      now: DateTime.now(),
+      people: _people,
+    );
+  }
+
+  void _follow(Meeting meeting) {
+    final now = DateTime.now();
+    final before = _settings.recentMeetings.where((m) => m.link == meeting.link).firstOrNull;
+    final goesOn = before != null && before.isRecent(now);
+    _joinedAt = goesOn ? before.at : now;
+    _people
+      ..clear()
+      ..addAll(goesOn ? before.people : const []);
+    _meet(meeting);
+    _remember(meeting);
+    // So that it is also right after a crash.
+    _save?.cancel();
+    _save = Timer.periodic(const Duration(seconds: 30), (_) => _remember());
+  }
+
+  /// Whether someone new is there.
+  bool _meet(Meeting meeting) {
+    final before = _people.length;
+    _people.addAll([
+      for (final p in meeting.people)
+        if (!meeting.isMe(p) && p.name.isNotEmpty) p.name,
+    ]);
+    return _people.length > before;
+  }
+
+  Future<void> _joinNow(Choices choices) async {
     final meeting = Meeting(
       cursorsInVideo: widget.options.inVideo,
       log: widget.options.log,
@@ -165,6 +253,7 @@ class _RootState extends State<Root> {
       rethrow;
     }
     meeting.addListener(_onChange);
+    _follow(meeting);
     _island.start(meeting);
     setState(() {
       _meeting = meeting;
@@ -184,14 +273,24 @@ class _RootState extends State<Root> {
 
   void _onChange() {
     final meeting = _meeting;
-    if (meeting == null || meeting.endedBecause == null) return;
+    if (meeting == null) return;
+    if (meeting.endedBecause == null) {
+      if (_meet(meeting)) _remember();
+      return;
+    }
     meeting.removeListener(_onChange);
+    _save?.cancel();
+    _remember(meeting);
     _island.end(meeting.endedBecause!);
     // A dialog may still be open over the call.
     Navigator.of(context).popUntil((route) => route.isFirst);
     setState(() {
       _message = meeting.endedBecause;
       _meeting = null;
+      if (_next case final next?) {
+        _link = next;
+        _message = _next = null;
+      }
     });
     unawaited(_updates.check());
     // Not while it is still telling its listeners, and after the call is off the screen.
@@ -241,8 +340,48 @@ class _RootState extends State<Root> {
       );
     }
     if (_link == null) {
-      return Home(updates: _updates, onMeeting: (link) => setState(() => _link = link));
+      return Home(
+        updates: _updates,
+        settings: _settings,
+        onMeeting: (link) => setState(() => _link = link),
+      );
     }
-    return PreJoin(settings: _settings, onJoin: _join, onHome: _goHome);
+    return PreJoin(key: ValueKey(_link), settings: _settings, onJoin: _join, onHome: _goHome);
   }
+}
+
+/// Asks before a link takes someone out of the meeting they are in.
+class SwitchDialog extends StatelessWidget {
+  const SwitchDialog({super.key});
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+    backgroundColor: Colors.transparent,
+    child: GlassCard(
+      width: 440,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          const Text(
+            'Leave this meeting?',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          ),
+          const Text('You opened a link to another meeting.'),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            spacing: 10,
+            children: [
+              TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Stay')),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Leave and open it'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }

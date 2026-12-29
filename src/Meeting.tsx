@@ -7,6 +7,7 @@ import {
 } from 'livekit-client'
 import { errorText, joinMeeting } from './api.ts'
 import Call from './Call.tsx'
+import { followMeeting } from './followMeeting.ts'
 import Page from './Page.tsx'
 import PreJoin, { type Choices } from './PreJoin.tsx'
 import { sendNotice } from './useToolbar.ts'
@@ -46,6 +47,7 @@ export default function Meeting({ id }: { id: string }) {
       if (aloneTooLong.current || reason !== DisconnectReason.CLIENT_INITIATED) sendNotice(message)
       setPhase({ name: 'left', message })
     })
+    followMeeting(id, room)
     aloneTooLong.current = false
     setPhase({ name: 'call', room, choices })
   }
@@ -58,7 +60,7 @@ export default function Meeting({ id }: { id: string }) {
     }
     return <Call meeting={id} room={room} choices={choices} onAloneTooLong={leaveAlone} />
   }
-  if (phase.name === 'prejoin') return <PreJoin onJoin={join} />
+  if (phase.name === 'prejoin') return <PreJoin meeting={id} onJoin={join} />
   return (
     <Page>
       <div className="card centred">

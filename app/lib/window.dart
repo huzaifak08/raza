@@ -14,6 +14,7 @@ abstract final class AppWindow {
   static void Function(int percent)? _onStoreProgress;
   static void Function()? _onMute;
   static void Function(bool played)? onSoundPlayed;
+  static void Function(String link)? _onLink;
 
   static void _listen() => _channel.setMethodCallHandler((call) async {
     switch (call.method) {
@@ -21,10 +22,29 @@ abstract final class AppWindow {
         _onStoreProgress?.call(call.arguments as int);
       case 'mute':
         _onMute?.call();
+      case 'link':
+        await _takeLink();
       case 'soundPlayed':
         onSoundPlayed?.call(call.arguments as bool);
     }
   });
+
+  /// Tells about each meeting link that opens the app, also the one that started it. There is only
+  /// one Raza window, so a link may come while it is already open (windows/runner/main.cpp).
+  static Future<void> openLinks(void Function(String link) onLink) async {
+    _onLink = onLink;
+    _listen();
+    try {
+      await _takeLink();
+    } on MissingPluginException {
+      // Not on Windows.
+    }
+  }
+
+  static Future<void> _takeLink() async {
+    final link = await _channel.invokeMethod<String>('takeLink') ?? '';
+    if (link.isNotEmpty) _onLink?.call(link);
+  }
 
   /// Ctrl+Alt+M in any app. Returns false if another app uses that already. Null turns it off.
   static Future<bool> muteShortcut(void Function()? onMute) async {

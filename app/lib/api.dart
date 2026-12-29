@@ -36,12 +36,23 @@ class MeetingLink {
 
   static MeetingLink? parse(String text) {
     final uri = Uri.tryParse(text.trim());
+    // From the website's "Open in the app" button.
+    if (uri != null && uri.isScheme('raza') && uri.host == 'm') {
+      return parse('${live.origin}/m${uri.path}');
+    }
     final id = uri == null ? null : RegExp(r'^/m/([0-9a-f]{40})/?$').firstMatch(uri.path)?.group(1);
     if (uri == null || id == null) return null;
     final local = uri.scheme == 'http' && uri.host == 'localhost';
     if (!uri.isScheme('https') && !local || uri.origin != live.origin && !local) return null;
     return MeetingLink(Uri.parse(uri.origin), id);
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is MeetingLink && other.server.origin == server.origin && other.meeting == meeting;
+
+  @override
+  int get hashCode => Object.hash(server.origin, meeting);
 
   @override
   String toString() => '${server.origin}/m/$meeting';

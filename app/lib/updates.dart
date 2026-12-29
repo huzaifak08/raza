@@ -5,7 +5,9 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'window.dart';
 
@@ -34,6 +36,7 @@ class Updates extends ChangeNotifier {
     bool? fromStore,
     bool? supported,
     this.start = _start,
+    this.open = launchUrl,
   }) : fromStore = fromStore ?? _fromStore,
        _supported = supported ?? Platform.isWindows;
 
@@ -42,6 +45,7 @@ class Updates extends ChangeNotifier {
   final bool fromStore;
   final bool _supported;
   final Future<void> Function(String program, List<String> arguments) start;
+  final Future<bool> Function(Uri page) open;
 
   static Future<void> _start(String program, List<String> arguments) =>
       Process.start(program, arguments, mode: ProcessStartMode.detached);
@@ -184,8 +188,14 @@ class Updates extends ChangeNotifier {
     if (!installing) return; // changed their mind
     if (result == StoreInstall.done) note = 'It is installed. Close Raza and open it again.';
     if (result == StoreInstall.failed) {
-      await start('explorer.exe', [_storePage]);
-      note = 'The Microsoft Store opens. Press Update there.';
+      var opened = false;
+      try {
+        opened = await open(Uri.parse(_storePage));
+      } on PlatformException catch (error) {
+        debugPrint('Could not open the Store: $error');
+      }
+      failed = !opened;
+      if (opened) note = 'The Microsoft Store opens. Press Update there.';
     }
   }
 

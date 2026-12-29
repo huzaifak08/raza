@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'recent_meetings.dart';
+
 /// What the app remembers on this computer. Never the team password.
 class Settings {
   Settings._(this._file, this._values);
@@ -63,6 +65,14 @@ class Settings {
     _ => const [],
   };
   set recentEmails(List<String> emails) => _set('recentEmails', emails);
+
+  /// Pinned ones first, then the latest.
+  List<RecentMeeting> get recentMeetings => switch (_values['recentMeetings']) {
+    final List<Object?> list => [for (final value in list) ?RecentMeeting.read(value)],
+    _ => const [],
+  };
+  set recentMeetings(List<RecentMeeting> meetings) =>
+      _set('recentMeetings', [for (final m in meetings) m.write()]);
 
   void _set(String key, Object value) {
     if (_values[key] == value) return;

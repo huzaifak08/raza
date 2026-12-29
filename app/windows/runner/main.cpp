@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "flutter_window.h"
+#include "one_window.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -24,9 +25,19 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
+  // The automatic tests, which use "--" options, open several windows.
+  const bool testing =
+      std::any_of(command_line_arguments.begin(), command_line_arguments.end(),
+                  [](const std::string& argument) { return argument.rfind("--", 0) == 0; });
+  const std::string link = LinkFromWindows(command_line_arguments);
+  if (!testing && PassToOpenWindow(link)) {
+    ::CoUninitialize();
+    return EXIT_SUCCESS;
+  }
+
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  FlutterWindow window(project);
+  FlutterWindow window(project, link);
   // In the middle of the screen, and never larger than it. In units of 1/96 inch.
   RECT area = {0, 0, 1280, 720};
   ::SystemParametersInfo(SPI_GETWORKAREA, 0, &area, 0);

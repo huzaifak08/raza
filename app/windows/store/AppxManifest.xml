@@ -4,9 +4,10 @@
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap desktop2 rescap">
+  IgnorableNamespaces="uap uap3 desktop2 rescap">
   <Identity
     Name="huzaifak08.RazaMeet"
     Publisher="CN=49E03A56-04E9-4ACD-80CF-CA751CB5F272"
@@ -32,6 +33,20 @@
         BackgroundColor="#0d0c13"
         Square150x150Logo="assets\Square150x150Logo.png"
         Square44x44Logo="assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- "Open in the app" on the website. -->
+        <uap3:Extension Category="windows.protocol">
+          <uap3:Protocol Name="raza" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>Raza Meet</uap:DisplayName>
+          </uap3:Protocol>
+        </uap3:Extension>
+        <!-- Meeting links in other apps. The website agrees to it in public/windows-app-web-link. -->
+        <uap3:Extension Category="windows.appUriHandler">
+          <uap3:AppUriHandler>
+            <uap3:Host Name="raza.huzaifakhan.com" />
+          </uap3:AppUriHandler>
+        </uap3:Extension>
+      </Extensions>
     </Application>
   </Applications>
   <Capabilities>
