@@ -30,6 +30,9 @@ See README.md for commands and layout.
 - Each name shows a signal icon (weak, normal, strong) and the person's download speed. Browsers do not reveal it, so everyone times a small download every minute (`connection.ts`)
 - The meeting's duration counts from when the first person joined and is the same for everyone (`useStarted.ts`)
 - Short sounds when someone else joins, leaves or writes, with the Windows app's files. The menu next to the microphone turns them off (`useSounds.ts`)
+- Pictures and files up to 10 MB in the chat: paperclip, paste, and on the website also dropping them anywhere. They go straight to the people in the call (LiveKit byte streams) and are stored nowhere. Only common picture types are shown, everything else is only saved, because a page opened from a file could act in Raza's name (`chatFiles.ts`, `useChat.ts`; `app/lib/chat_files.dart`, `chat_sync.dart`)
+- Who joins later gets the earlier messages from someone in the call, and the files from someone who still has them. Small pictures come by themselves, other files when asked for. No sound or notice for these. Apps older than January 2027 do not answer, then the next person is asked
+- Someone who is muted can hold Space to talk, except while typing or when a button was reached with the keyboard (`useHoldToTalk.ts`, `_onSpace` in `app/lib/call.dart`)
 - The camera is off when joining
 - The last 8 people someone invited are suggested the next time, with a button to remove each. They are kept on that device only (`recentEmails.ts`, `app/lib/recent_emails.dart`)
 - The home page lists the last 5 meetings of this device (when, how long, who was there), to join again, name, pin or remove. Pinned ones stay. For 10 minutes after a call, also after a crash, it offers to rejoin. The camera and microphone check always comes first (`recentMeetings.ts`, `followMeeting.ts`, `app/lib/recent_meetings.dart`)

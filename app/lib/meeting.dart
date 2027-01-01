@@ -476,9 +476,11 @@ class Meeting extends ChangeNotifier {
     }
   });
 
-  Future<void> toggleMic() async {
+  Future<void> toggleMic() => _setMic(!micOn);
+
+  Future<void> _setMic(bool on) async {
     try {
-      await _me?.setMicrophoneEnabled(!micOn);
+      await _me?.setMicrophoneEnabled(on);
     } catch (error) {
       log?.call({'event': 'mic-problem', 'error': '$error'});
       notice.value =
@@ -498,7 +500,7 @@ class Meeting extends ChangeNotifier {
     _changed();
     // One after another, also if the key is only tapped.
     _turning = _turning.then((_) async {
-      if (endedBecause == null && micOn != on) await toggleMic();
+      if (endedBecause == null) await _setMic(on);
       log?.call({'event': 'talk', 'on': on, 'mic': micOn});
     });
   }

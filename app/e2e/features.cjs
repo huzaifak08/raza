@@ -204,7 +204,7 @@ async function files(events, website, write) {
   await sleep(1500)
   picture('pasted')
   keys('{ENTER}')
-  const shown = website.locator('.message:not(.mine) .picture-message img')
+  const shown = website.locator('.message:not(.mine) .picture-message button img')
   await shown.waitFor()
   assert.equal(await shown.evaluate((i) => i.decode().then(() => i.naturalWidth)), 800)
   const save = website.locator('.message:not(.mine)').getByRole('link', { name: 'Save big.bin' })
