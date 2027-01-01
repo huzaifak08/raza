@@ -252,6 +252,28 @@ async function holdSpace(events) {
   ok('holding Space talks, except while writing')
 }
 
+/** Someone with only the link has to be let in, here from the island. */
+async function door(events, website, link, width, height) {
+  const from = events().length
+  await website.evaluate(() => (localStorage.clear(), sessionStorage.clear()))
+  await website.goto(link.split('#')[0])
+  await website.getByRole('button', { name: 'Not now' }).click()
+  await website.getByLabel('Your name').fill('Sara')
+  await website.getByRole('button', { name: 'Join meeting' }).click()
+  await website.getByText('Waiting for someone in the meeting').waitFor()
+  powershell('[void][W.U]::ShowWindow($w, 6)')
+  const shown = await until('the island asks', () =>
+    events().slice(from).find((e) => e.event === 'island' && e.view === 'door' && e.about === 'Sara'),
+  )
+  await sleep(600)
+  picture('door')
+  const button = shown.buttons.find((b) => b.id === 'let-in')
+  mouse((width - shown.width) / 2 + button.x + button.width / 2, 6 + button.y + button.height / 2, true)
+  await website.getByRole('button', { name: 'Leave' }).waitFor()
+  mouse(width / 2, height - 200)
+  ok('the app lets someone in from the island')
+}
+
 /** Mutes with the keyboard while another app is in front, and tells about people and messages. */
 async function shortcutAndSounds(events, bina, cem) {
   const sounds = () => events().filter((e) => e.event === 'play').map((e) => e.sound)
@@ -507,6 +529,7 @@ test(async () => {
     assert.deepEqual(problems, [])
 
     await shortcutAndSounds(events, bina, cem)
+    await door(events, cem, link, w, h)
     await links(events)
   } catch (error) {
     console.log('app log:', JSON.stringify(events().slice(-15)))

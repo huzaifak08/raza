@@ -14,6 +14,7 @@ import 'chat_files.dart';
 import 'chat_sync.dart';
 import 'connection.dart';
 import 'cursors.dart';
+import 'door.dart';
 import 'pointing.dart';
 import 'screen_quality.dart';
 import 'theme.dart';
@@ -83,6 +84,16 @@ class Meeting extends ChangeNotifier {
   /// A problem to show for a moment.
   final ValueNotifier<String?> notice = ValueNotifier(null);
 
+  /// The people who want to join.
+  late final Door door = Door(
+    answer: (id, {required ok}) => answerPerson(link, id, ok: ok),
+    onNew: (name) {
+      log?.call({'event': 'door', 'name': name});
+      onSound?.call(CallSound.message);
+    },
+    onError: (message) => notice.value = message,
+  );
+
   /// Asks someone who may have forgotten to leave.
   late final Alone alone = Alone(({required byItself}) => leave(aloneTooLong: byItself));
   bool _aloneTooLong = false;
@@ -128,9 +139,9 @@ class Meeting extends ChangeNotifier {
   static VideoTrack? screenOf(Participant person) => _video(person, TrackSource.screenShareVideo);
   static VideoTrack? cameraOf(Participant person) => _video(person, TrackSource.camera);
 
-  Future<void> join(MeetingLink link, Choices choices) async {
-    this.link = link;
-    final pass = await joinMeeting(link, choices.name);
+  Future<void> join(MeetingLink link, Choices choices, Waiting waiting) async {
+    final pass = await joinMeeting(link, choices.name, waiting);
+    this.link = pass.pass.isEmpty ? link : MeetingLink(link.server, link.meeting, pass: pass.pass);
     _listen();
     _files; // listens from now on
     try {
@@ -313,7 +324,11 @@ class Meeting extends ChangeNotifier {
 
   void _onData(DataReceivedEvent event) {
     final from = event.participant;
-    if (from == null) return;
+    if (from == null) {
+      // From the server.
+      if (event.topic == doorTopic) door.receive(event.data);
+      return;
+    }
     if (event.topic == chatTopic) {
       final text = readChat(event.data);
       if (text == null) return;
@@ -582,6 +597,7 @@ class Meeting extends ChangeNotifier {
     await _events.dispose();
     await _room.dispose();
     alone.dispose();
+    door.dispose();
     chat.dispose();
     notice.dispose();
     dispose();

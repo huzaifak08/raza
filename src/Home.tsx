@@ -20,7 +20,7 @@ export default function Home() {
     setBusy(true)
     setError('')
     try {
-      const { meeting } = await createMeeting(password)
+      const meeting = await createMeeting(password)
       window.location.assign(`/m/${meeting}`)
     } catch (e) {
       setError(errorText(e))

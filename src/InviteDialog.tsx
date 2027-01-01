@@ -93,8 +93,8 @@ export default function InviteDialog(props: {
           </div>
         )}
         <p className="muted small">
-          They get an email with a button to join. For more than one person, put a comma between
-          addresses.
+          They get an email with a button to join, and come in directly. People with only the link ask
+          first. For more than one person, put a comma between addresses.
         </p>
         {sent && <p role="status">{sent}</p>}
         {error && <p className="error" role="alert">{error}</p>}

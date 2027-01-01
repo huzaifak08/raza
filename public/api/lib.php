@@ -191,3 +191,48 @@ function people(string $meeting, array $config): ?array
     $found = livekit('ListParticipants', ['room' => $meeting], $config);
     return $found === null ? null : array_values(array_filter($found['participants'] ?? [], 'is_array'));
 }
+
+/** Sends everyone in the meeting a message about someone who wants to join. */
+function tell_people(string $meeting, array $message, array $config): bool
+{
+    return livekit('SendData', [
+        'room' => $meeting,
+        'data' => base64_encode(json_encode($message, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)),
+        'kind' => 'RELIABLE',
+        'topic' => 'door',
+    ], $config) !== null;
+}
+
+// The answer to someone who asks to join waits in a small temporary file until they ask again, a
+// moment later.
+
+const ANSWER_LASTS = 60;
+
+function answer_file(string $meeting, string $identity, array $config): string
+{
+    $key = hash_hmac('sha256', "raza-answer:$meeting:$identity", $config['livekit_api_secret']);
+    return sys_get_temp_dir() . "/raza-answer-$key";
+}
+
+function save_answer(string $meeting, string $identity, bool $ok, array $config): void
+{
+    if (file_put_contents(answer_file($meeting, $identity, $config), $ok ? 'yes' : 'no', LOCK_EX) === false) {
+        respond(500, ['error' => 'server']);
+    }
+}
+
+/** True for yes, false for no, and null while there is no answer. */
+function read_answer(string $meeting, string $identity, array $config): ?bool
+{
+    $file = answer_file($meeting, $identity, $config);
+    clearstatcache(true, $file);
+    if (!is_file($file)) {
+        return null;
+    }
+    $answer = file_get_contents($file);
+    $old = time() - filemtime($file) > ANSWER_LASTS;
+    if ($old || $answer === 'yes') {
+        unlink($file); // a no stays for a while, so nobody can keep asking
+    }
+    return $old || $answer === '' ? null : $answer === 'yes';
+}

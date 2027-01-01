@@ -10,7 +10,7 @@ import Call from './Call.tsx'
 import { followMeeting } from './followMeeting.ts'
 import Page from './Page.tsx'
 import type { Choices } from './choices.ts'
-import PreJoin from './PreJoin.tsx'
+import PreJoin, { type Waiting } from './PreJoin.tsx'
 import { sendNotice } from './useToolbar.ts'
 
 type Phase =
@@ -28,8 +28,8 @@ export default function Meeting({ id }: { id: string }) {
   const [phase, setPhase] = useState<Phase>({ name: 'prejoin' })
   const aloneTooLong = useRef(false)
 
-  async function join(choices: Choices) {
-    const { url, token } = await joinMeeting(id, choices.name)
+  async function join(choices: Choices, waiting: Waiting) {
+    const { url, token } = await joinMeeting(id, choices.name, waiting)
     const room = new Room({
       adaptiveStream: true,
       dynacast: true,

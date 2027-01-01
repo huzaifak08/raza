@@ -1,10 +1,18 @@
 import { useEffect, useRef } from 'react'
 import { RoomEvent, type Participant, type RemoteParticipant, type Room } from 'livekit-client'
 import type { ChatMessage } from './useChat.ts'
+import { useNewcomers, type Asking } from './useDoor.ts'
 import { sendNotice } from './useToolbar.ts'
 
 /** Tells people who are looking at another tab what happens in the call, with the extension. */
-export function useNotices(room: Room, presenter?: Participant, message?: ChatMessage) {
+export function useNotices(
+  room: Room,
+  presenter: Participant | undefined,
+  message: ChatMessage | undefined,
+  asking: Asking[],
+) {
+  useNewcomers(asking, (name) => sendNotice(`${name} wants to join. Open Raza to let them in.`))
+
   useEffect(() => {
     const joined = (from: RemoteParticipant) => sendNotice(`${from.name || 'Guest'} joined`)
     const left = (from: RemoteParticipant) => sendNotice(`${from.name || 'Guest'} left`)

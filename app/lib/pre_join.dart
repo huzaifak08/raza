@@ -12,7 +12,7 @@ import 'theme.dart';
 class PreJoin extends StatefulWidget {
   const PreJoin({super.key, required this.settings, required this.onJoin, required this.onHome});
   final Settings settings;
-  final Future<void> Function(Choices choices) onJoin;
+  final Future<void> Function(Choices choices, Waiting waiting) onJoin;
   final VoidCallback onHome;
 
   @override
@@ -29,6 +29,7 @@ class _PreJoinState extends State<PreJoin> {
   /// Goes up with each change, so that a camera that starts too late is closed again.
   int _cameraTry = 0;
   bool _joining = false;
+  Waiting _waiting = Waiting();
   String? _error;
 
   Settings get _settings => widget.settings;
@@ -104,6 +105,7 @@ class _PreJoinState extends State<PreJoin> {
     if (name.isEmpty || _joining) return;
     setState(() {
       _joining = true;
+      _waiting = Waiting();
       _error = null;
     });
     _settings.name = name;
@@ -117,12 +119,12 @@ class _PreJoinState extends State<PreJoin> {
         micId: _known('audioinput', _settings.micId),
         cameraId: _known('videoinput', _settings.cameraId),
         speakerId: _known('audiooutput', _settings.speakerId),
-      ));
+      ), _waiting);
     } on RazaException catch (error) {
       if (!mounted) return;
       setState(() {
         _joining = false;
-        _error = error.message;
+        _error = _waiting.cancelled ? null : error.message;
       });
       if (_camera) unawaited(_openCamera());
     }
@@ -236,6 +238,7 @@ class _PreJoinState extends State<PreJoin> {
         child: TextField(
           controller: _name,
           maxLength: 40,
+          readOnly: _joining,
           autofocus: true,
           decoration: const InputDecoration(counterText: ''),
           onSubmitted: (_) => _join(),
@@ -243,11 +246,20 @@ class _PreJoinState extends State<PreJoin> {
       ),
       if (_error case final error?) ErrorText(error),
       ListenableBuilder(
-        listenable: _name,
-        builder: (context, _) => FilledButton(
-          onPressed: _joining || _name.text.trim().isEmpty ? null : _join,
-          child: Text(_joining ? 'Joining…' : 'Join meeting'),
-        ),
+        listenable: Listenable.merge([_name, _waiting.asking]),
+        builder: (context, _) => _joining && _waiting.asking.value
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: [
+                  const Text('Waiting for someone in the meeting to let you in…'),
+                  TextButton(onPressed: _waiting.cancel, child: const Text('Cancel')),
+                ],
+              )
+            : FilledButton(
+                onPressed: _joining || _name.text.trim().isEmpty ? null : _join,
+                child: Text(_joining ? 'Joining…' : 'Join meeting'),
+              ),
       ),
     ],
   );

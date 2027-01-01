@@ -13,12 +13,14 @@ import 'package:raza/call.dart';
 import 'package:raza/chat.dart';
 import 'package:raza/chat_files.dart';
 import 'package:raza/connection.dart';
+import 'package:raza/door.dart';
 import 'package:raza/home.dart';
 import 'package:raza/invite.dart';
 import 'package:raza/island_view.dart';
 import 'package:raza/main.dart';
 import 'package:raza/offscreen.dart';
 import 'package:raza/pointing.dart';
+import 'package:raza/pre_join.dart';
 import 'package:raza/recent_emails.dart';
 import 'package:raza/recent_meetings.dart';
 import 'package:raza/recent_meetings_view.dart';
@@ -594,6 +596,92 @@ void main() {
     }
   });
 
+  test('keeps the pass of an invite out of the link', () {
+    final pass = '0-${'b' * 20}';
+    for (final link in ['raza://m/$id#$pass', 'https://raza.huzaifakhan.com/m/$id#$pass']) {
+      final parsed = MeetingLink.parse(link)!;
+      expect(parsed.pass, pass);
+      expect('$parsed', 'https://raza.huzaifakhan.com/m/$id');
+      expect(parsed, MeetingLink.parse('https://raza.huzaifakhan.com/m/$id'));
+    }
+    expect(MeetingLink.parse('raza://m/$id#other')!.pass, '');
+
+    final settings = Settings.load();
+    for (var i = 0; i < 40; i++) {
+      settings.savePass('$i', pass);
+    }
+    settings.savePass('39', ''); // a link without one does not take it away
+    expect(
+      [settings.passFor('39'), settings.passFor('10'), settings.passFor('9')],
+      [pass, pass, ''],
+    );
+  });
+
+  testWidgets('shows who wants to join until someone answers', (tester) async {
+    final answers = <(String, bool)>[], came = <String>[];
+    final door = Door(
+      answer: (id, {required ok}) async => answers.add((id, ok)),
+      onNew: came.add,
+      onError: fail,
+    );
+    void ask(Map<String, Object?> message) => door.receive(utf8.encode(jsonEncode(message)));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: razaTheme,
+        home: Scaffold(body: DoorView(door)),
+      ),
+    );
+    door.receive([1, 2, 3]); // nonsense
+    for (var i = 0; i < 5; i++) {
+      ask({'id': 'a', 'name': 'Sara'}); // every two seconds
+      await tester.pump(const Duration(seconds: 2));
+    }
+    ask({'id': 'b', 'name': 'Omar'});
+    await tester.pump();
+    expect(came, ['Sara', 'Omar']);
+    await tester.tap(find.text('Let in').first);
+    ask({'id': 'a', 'name': 'Sara'}); // was on its way
+    await tester.pump();
+    expect(answers, [('a', true)]);
+    expect([for (final p in door.asking) p.name], ['Omar']);
+    ask({'id': 'b', 'done': true}); // someone else answered
+    expect(door.asking, isEmpty);
+    ask({'id': 'c', 'name': 'Cem'});
+    await tester.pump(const Duration(seconds: 9)); // gave up
+    expect(find.textContaining('wants to join'), findsNothing);
+    door.dispose();
+  });
+
+  testWidgets('can stop waiting before joining', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1200);
+    addTearDown(tester.view.reset);
+    final settings = Settings.load()..name = 'Sara';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: razaTheme,
+        home: PreJoin(
+          settings: settings,
+          onHome: () {},
+          onJoin: (choices, waiting) async {
+            waiting.asking.value = true;
+            while (!waiting.cancelled) {
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+            }
+            throw const RazaException('');
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.text('Join meeting'));
+    await tester.pump();
+    expect(find.textContaining('Waiting for someone in the meeting'), findsOne);
+    await tester.tap(find.text('Cancel'));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump();
+    expect(find.text('Join meeting'), findsOne);
+    expect(find.byType(ErrorText), findsNothing);
+  });
+
   test('remembers the last meetings', () {
     final start = DateTime(2026, 12, 29, 14, 5);
     var list = <RecentMeeting>[];
@@ -716,6 +804,8 @@ void main() {
       final alone = await picture.draw(IslandAlone(text: leavingText(5)), 1);
       expect((alone['buttons']! as List).length, 2);
       expect(alone['height']! as int, lessThan(200)); // not as high as it may be
+      final door = await picture.draw(IslandDoor(name: 'Sara ' * 20), 1);
+      expect([for (final b in door['buttons']! as List) (b as Map)['id']], ['decline', 'let-in']);
     });
     expect(tester.takeException(), isNull);
   });

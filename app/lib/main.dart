@@ -107,6 +107,7 @@ class _RootState extends State<Root> {
   /// A meeting to open once this one is left, or once joining is over.
   MeetingLink? _next;
   bool _joining = false;
+  Waiting? _waiting;
 
   /// For the list of recent meetings.
   late DateTime _joinedAt;
@@ -159,7 +160,7 @@ class _RootState extends State<Root> {
       micId: '',
       cameraId: '',
       speakerId: '',
-    ));
+    ), Waiting());
     final meeting = _meeting;
     if (options.share && meeting != null) await meeting.share((await meeting.screens()).first);
   }
@@ -169,9 +170,11 @@ class _RootState extends State<Root> {
     final link = MeetingLink.parse(text);
     widget.options.log?.call({'event': 'link', 'valid': link != null});
     if (link == null) return;
+    _settings.savePass(link.meeting, link.pass);
     final meeting = _meeting;
     if (_joining || meeting != null && _next != null) {
       _next = link; // the question is already on the screen, or comes after joining
+      if (_waiting?.asking.value ?? false) _waiting?.cancel(); // perhaps an invite to the same one
     } else if (meeting == null) {
       if (_updates.installing) return; // the app is about to close
       Navigator.of(context).popUntil((route) => route.isFirst);
@@ -191,12 +194,14 @@ class _RootState extends State<Root> {
     if (_meeting != null) _next = null;
   }
 
-  Future<void> _join(Choices choices) async {
+  Future<void> _join(Choices choices, Waiting waiting) async {
     _joining = true;
+    _waiting = waiting;
     try {
-      await _joinNow(choices);
+      await _joinNow(choices, waiting);
     } finally {
       _joining = false;
+      _waiting = null;
       final next = _next;
       _next = null;
       if (next != null && mounted) _openLink('$next');
@@ -240,14 +245,21 @@ class _RootState extends State<Root> {
     return _people.length > before;
   }
 
-  Future<void> _joinNow(Choices choices) async {
+  Future<void> _joinNow(Choices choices, Waiting waiting) async {
+    final link = _link!;
+    _settings.savePass(link.meeting, link.pass);
     final meeting = Meeting(
       cursorsInVideo: widget.options.inVideo,
       log: widget.options.log,
       onSound: _play,
     );
     try {
-      await meeting.join(_link!, choices);
+      await meeting.join(
+        MeetingLink(link.server, link.meeting, pass: _settings.passFor(link.meeting)),
+        choices,
+        waiting,
+      );
+      _settings.savePass(link.meeting, meeting.link.pass);
     } on RazaException {
       await meeting.close();
       rethrow;
@@ -297,7 +309,10 @@ class _RootState extends State<Root> {
     WidgetsBinding.instance.addPostFrameCallback((_) => meeting.close());
   }
 
-  void _goHome() => setState(() => _link = _message = null);
+  void _goHome() {
+    _waiting?.cancel();
+    setState(() => _link = _message = null);
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -41,7 +41,7 @@ class Island {
   Timer? _appear, _clock, _newsTimer, _askTimer;
 
   Listenable _changes(Meeting meeting) =>
-      Listenable.merge([meeting, meeting.chat, meeting.alone, meeting.notice]);
+      Listenable.merge([meeting, meeting.chat, meeting.alone, meeting.notice, meeting.door]);
 
   void start(Meeting meeting) {
     _stop();
@@ -191,6 +191,9 @@ class Island {
           await _call('openApp');
         case 'stay':
           meeting.alone.stay();
+        case 'let-in' || 'decline':
+          final person = meeting.door.asking.firstOrNull;
+          if (person != null) unawaited(meeting.door.decide(person.id, ok: button == 'let-in'));
         case 'leave-now':
           meeting.alone.leave();
         case 'leave' when _askToLeave:
@@ -247,9 +250,11 @@ class Island {
     if (status == null) return;
 
     final left = meeting?.alone.left;
+    final asking = meeting?.door.asking.firstOrNull;
     final news = _news;
     final (view, about, widget) = switch (null) {
       _ when left != null => ('alone', '$left', IslandAlone(text: leavingText(left))),
+      _ when asking != null => ('door', asking.name, IslandDoor(name: asking.name)),
       _ when _hover && meeting != null => (
         'open',
         '$status$_askToLeave',

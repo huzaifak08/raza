@@ -10,6 +10,7 @@ import 'alone.dart';
 import 'api.dart';
 import 'chat.dart';
 import 'connection.dart';
+import 'door.dart';
 import 'invite.dart';
 import 'meeting.dart';
 import 'settings.dart';
@@ -306,6 +307,12 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
                 child: ChatPeek(chat: _chat),
               ),
               Positioned(left: 24, right: 24, bottom: 96, child: _Notice(_meeting.notice)),
+              Positioned(
+                left: 24,
+                right: 24,
+                top: 16,
+                child: Center(child: DoorView(_meeting.door)),
+              ),
               if (_meeting.talking)
                 const Positioned(left: 24, right: 24, bottom: 100, child: _Talking()),
             ],

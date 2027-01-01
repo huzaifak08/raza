@@ -8,7 +8,7 @@ See README.md for commands and layout.
 - Address: raza.huzaifakhan.com, on cPanel shared hosting (static files and PHP 8+, no Node.js server).
 - LiveKit Cloud free plan carries video, audio, screen share and cursor data.
 - No database and no user accounts. A meeting is a long random link.
-- Creating a meeting needs a shared team password. Joining needs only the link and a name.
+- Creating a meeting needs a shared team password. Joining needs only the link and a name, and someone in the call who lets the person in (see Version 1).
 - Email invites are sent by PHP from an address on our own domain (set in config.php).
 - The GitHub repo is public. Every push to main deploys: GitHub Actions uploads `dist/` to cPanel over encrypted FTP (.github/workflows/deploy.yml).
 - Secrets never go in the repo or the browser bundle.
@@ -34,6 +34,7 @@ See README.md for commands and layout.
 - Who joins later gets the earlier messages from someone in the call, and the files from someone who still has them. Small pictures come by themselves, other files when asked for. No sound or notice for these. Apps older than January 2027 do not answer, then the next person is asked
 - Someone who is muted can hold Space to talk, except while typing or when a button was reached with the keyboard (`useHoldToTalk.ts`, `_onSpace` in `app/lib/call.dart`)
 - The speaker can be chosen before joining and next to the microphone, also for Raza's own sounds. Hidden in Safari, which cannot play a call on another speaker. Devices chosen during a call are remembered (`choices.ts`, `DeviceButton.tsx`)
+- Who has only the link waits until anyone in the call presses “Let in” (no admin). Nobody asks when the meeting is empty, when they made it, came by email invite, or were let in less than 12 hours ago: those have a signed pass, kept on the device. In the invite's link it is behind a `#`, and never in a copied link. No database: the server asks LiveKit who is there and sends the question to the call, and the answer waits in a small temporary file (`join.php`, `admit.php`, `passes.ts`, `useDoor.ts`; `app/lib/door.dart`). Windows apps up to 1.0.82 cannot wait, so they still come in directly: set `OLD_APPS_MAY_JOIN` in `join.php` to false once nobody uses them
 - The camera is off when joining
 - The last 8 people someone invited are suggested the next time, with a button to remove each. They are kept on that device only (`recentEmails.ts`, `app/lib/recent_emails.dart`)
 - The home page lists the last 5 meetings of this device (when, how long, who was there), to join again, name, pin or remove. Pinned ones stay. For 10 minutes after a call, also after a crash, it offers to rejoin. The camera and microphone check always comes first (`recentMeetings.ts`, `followMeeting.ts`, `app/lib/recent_meetings.dart`)

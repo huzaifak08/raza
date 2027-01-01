@@ -69,7 +69,8 @@ const createMeeting = async () => {
     method: 'POST',
     body: JSON.stringify({ password: PASSWORD }),
   })
-  return `${WEB}/m/${(await response.json()).meeting}`
+  const { meeting, pass } = await response.json()
+  return `${WEB}/m/${meeting}#${pass}` // as in an email invite, so nobody has to be let in
 }
 
 /** Joins a meeting on the website. */

@@ -4,6 +4,7 @@ import joinSound from '../app/sounds/join.wav'
 import leaveSound from '../app/sounds/leave.wav'
 import messageSound from '../app/sounds/message.wav'
 import type { Chat } from './useChat.ts'
+import { useNewcomers, type Asking } from './useDoor.ts'
 
 const KEY = 'raza-sounds'
 const FILES = { join: joinSound, leave: leaveSound, message: messageSound }
@@ -16,8 +17,8 @@ function wanted() {
   }
 }
 
-/** Short sounds when someone joins, leaves or writes, the same as in the Windows app. */
-export function useSounds(room: Room, chat: Chat) {
+/** Short sounds when someone joins, leaves, writes or wants to join, the same as in the Windows app. */
+export function useSounds(room: Room, chat: Chat, asking: Asking[]) {
   const [on, setOn] = useState(wanted)
   const play = useRef<(sound: keyof typeof FILES) => void>(undefined)
   const latest = useRef({ on, chatOpen: chat.open })
@@ -85,6 +86,8 @@ export function useSounds(room: Room, chat: Chat) {
     // Someone who is looking at the chat sees it.
     if (id !== undefined && (!latest.current.chatOpen || document.hidden)) play.current?.('message')
   }, [id])
+
+  useNewcomers(asking, () => play.current?.('message'))
 
   function toggle() {
     setOn(!on)

@@ -28,4 +28,6 @@ save_times($file, $correct ? [] : [...$failures, time()]);
 if (!$correct) {
     respond(403, ['error' => 'wrong_password']);
 }
-respond(200, ['meeting' => new_meeting($config)]);
+$meeting = new_meeting($config);
+// Whoever makes a meeting never has to ask to join it.
+respond(200, ['meeting' => $meeting, 'pass' => new_pass($meeting, 0, $config)]);

@@ -21,9 +21,12 @@ import { deviceErrorText, mirrorClass } from './media.ts'
 import OpenInApp from './OpenInApp.tsx'
 import Page from './Page.tsx'
 
+/** For someone who has to be let in. */
+export type Waiting = { signal: AbortSignal; onWaiting: () => void }
+
 export default function PreJoin({ meeting, onJoin }: {
   meeting: string
-  onJoin: (choices: Choices) => Promise<void>
+  onJoin: (choices: Choices, waiting: Waiting) => Promise<void>
 }) {
   const [choices, setChoices] = useState(loadChoices)
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
@@ -32,6 +35,7 @@ export default function PreJoin({ meeting, onJoin }: {
   const [cameraError, setCameraError] = useState('')
   const [micError, setMicError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [waiting, setWaiting] = useState<AbortController>()
   const [error, setError] = useState('')
   const video = useRef<HTMLVideoElement>(null)
   const meter = useRef<HTMLDivElement>(null)
@@ -88,13 +92,18 @@ export default function PreJoin({ meeting, onJoin }: {
     event.preventDefault()
     setBusy(true)
     setError('')
+    const stop = new AbortController()
     try {
       saveChoices(choices)
       // A speaker that is not plugged in now would only fail.
       const speakerId = speakers.some((d) => d.deviceId === choices.speakerId) ? choices.speakerId : ''
-      await onJoin({ ...choices, name: choices.name.trim(), speakerId })
+      await onJoin(
+        { ...choices, name: choices.name.trim(), speakerId },
+        { signal: stop.signal, onWaiting: () => setWaiting(stop) },
+      )
     } catch (e) {
-      setError(errorText(e))
+      if (!stop.signal.aborted) setError(errorText(e))
+      setWaiting(undefined)
       setBusy(false)
     }
   }
@@ -181,14 +190,22 @@ export default function PreJoin({ meeting, onJoin }: {
               required
               maxLength={40}
               autoComplete="name"
+              readOnly={busy}
               value={choices.name}
               onChange={(e) => change({ name: e.target.value })}
             />
           </label>
           {error && <p className="error" role="alert">{error}</p>}
-          <button className="primary" disabled={busy || !choices.name.trim()}>
-            {busy ? 'Joining…' : 'Join meeting'}
-          </button>
+          {waiting ? (
+            <>
+              <p role="status">Waiting for someone in the meeting to let you in…</p>
+              <button type="button" onClick={() => waiting.abort()}>Cancel</button>
+            </>
+          ) : (
+            <button className="primary" disabled={busy || !choices.name.trim()}>
+              {busy ? 'Joining…' : 'Join meeting'}
+            </button>
+          )}
         </div>
       </form>
       <ExtensionDialog />

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'recent_meetings.dart';
 
+const _mostPasses = 30;
+
 /// What the app remembers on this computer. Never the team password.
 class Settings {
   Settings._(this._file, this._values);
@@ -65,6 +67,27 @@ class Settings {
     _ => const [],
   };
   set recentEmails(List<String> emails) => _set('recentEmails', emails);
+
+  /// With a pass, someone comes into a meeting without asking (api.dart).
+  Map<String, String> get _passes => switch (_values['passes']) {
+    final Map<String, Object?> saved => {
+      for (final MapEntry(:key, :value) in saved.entries)
+        if (value is String) key: value,
+    },
+    _ => const {},
+  };
+  String passFor(String meeting) => _passes[meeting] ?? '';
+  void savePass(String meeting, String pass) {
+    if (pass.isEmpty || passFor(meeting) == pass) return;
+    final others = _passes.entries.where((e) => e.key != meeting).toList();
+    _set('passes', {
+      for (final e in others.skip(
+        others.length < _mostPasses ? 0 : others.length - _mostPasses + 1,
+      ))
+        e.key: e.value,
+      meeting: pass,
+    });
+  }
 
   /// Pinned ones first, then the latest.
   List<RecentMeeting> get recentMeetings => switch (_values['recentMeetings']) {

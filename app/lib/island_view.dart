@@ -206,26 +206,62 @@ class IslandNews extends StatelessWidget {
   );
 }
 
+Widget _wideButton(String id, String text, Color background, Color colour) => PressArea(
+  id: id,
+  child: Container(
+    height: 38,
+    padding: const EdgeInsets.symmetric(horizontal: 18),
+    decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(19)),
+    child: Center(
+      widthFactor: 1,
+      child: Text(
+        text,
+        style: TextStyle(fontWeight: FontWeight.w600, color: colour),
+      ),
+    ),
+  ),
+);
+
+/// Someone wants to join (door.dart).
+class IslandDoor extends StatelessWidget {
+  const IslandDoor({super.key, required this.name});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 13, 14, 13),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 10,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 236),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 3,
+            children: [
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+              ),
+              const Text('wants to join', style: TextStyle(fontSize: 13, color: Look.soft)),
+            ],
+          ),
+        ),
+        _wideButton('decline', 'Decline', Look.button, Look.text),
+        _wideButton('let-in', 'Let in', Look.accent, Look.onAccent),
+      ],
+    ),
+  );
+}
+
 /// The same question as AloneDialog.
 class IslandAlone extends StatelessWidget {
   const IslandAlone({super.key, required this.text});
   final String text;
-
-  Widget _button(String id, String text, Color background, Color colour) => PressArea(
-    id: id,
-    child: Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(19)),
-      child: Center(
-        widthFactor: 1,
-        child: Text(
-          text,
-          style: TextStyle(fontWeight: FontWeight.w600, color: colour),
-        ),
-      ),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -256,8 +292,8 @@ class IslandAlone extends StatelessWidget {
             ],
           ),
         ),
-        _button('leave-now', 'Leave', Look.button, Look.text),
-        _button('stay', 'Stay', Look.accent, Look.onAccent),
+        _wideButton('leave-now', 'Leave', Look.button, Look.text),
+        _wideButton('stay', 'Stay', Look.accent, Look.onAccent),
       ],
     ),
   );

@@ -46,6 +46,7 @@ import { useChat } from './useChat.ts'
 import { useFullScreen } from './useFullScreen.ts'
 import { useRoom } from './useRoom.ts'
 import { useCallIcon } from './useCallIcon.ts'
+import { useDoor } from './useDoor.ts'
 import { useStarted } from './useStarted.ts'
 import { useNotices } from './useNotices.ts'
 import { useSounds } from './useSounds.ts'
@@ -85,9 +86,10 @@ export default function Call(props: {
   useCallIcon()
   const since = useStarted(room)
   const chat = useChat(room)
-  const sounds = useSounds(room, chat)
   const me = room.localParticipant
   const [notice, setNotice] = useState('')
+  const { asking, answer } = useDoor(room, meeting, setNotice)
+  const sounds = useSounds(room, chat, asking)
   const [aloneUntil, setAloneUntil] = useState<number>()
   const [inviting, setInviting] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -124,7 +126,7 @@ export default function Call(props: {
     .sort((a, b) => (a.identity < b.identity ? -1 : 1))[0]
   const mine = presenter === me
   const lastMessage = chat.messages.at(-1)
-  useNotices(room, presenter, lastMessage?.earlier ? undefined : lastMessage)
+  useNotices(room, presenter, lastMessage?.earlier ? undefined : lastMessage, asking)
   const cursorsOn = presenter?.attributes.cursors !== 'off'
   const call = useRef<HTMLDivElement>(null)
   const fullScreen = useFullScreen(call, !!presenter && !mine)
@@ -302,6 +304,18 @@ export default function Call(props: {
     </button>
   )
 
+  const door = asking.length > 0 && (
+    <div className="door" role="alert">
+      {asking.map(({ id, name }) => (
+        <div key={id} role="group" aria-label={`${name} wants to join`}>
+          <span><b dir="auto">{name}</b> wants to join</span>
+          <button type="button" onClick={() => answer(id, false)}>Decline</button>
+          <button type="button" className="primary" onClick={() => answer(id, true)}>Let in</button>
+        </div>
+      ))}
+    </div>
+  )
+
   return (
     <div className={fullScreen.on ? 'call full' : 'call'} ref={call}>
       <Duration since={since} />
@@ -330,6 +344,7 @@ export default function Call(props: {
           {canFloat && !pip && ' Use the small-window button to keep them in view.'}
         </p>
       )}
+      {door}
       {peek}
       {people.length === 1 && (
         <AloneDialog
@@ -439,7 +454,7 @@ export default function Call(props: {
           (pub) => pub.audioTrack && <AudioView key={pub.trackSid} track={pub.audioTrack} />,
         ),
       )}
-      {pip && createPortal(<div className="pip">{screen ?? <p className="hint">Choose what to share…</p>}{peek}</div>, pip.document.body)}
+      {pip && createPortal(<div className="pip">{screen ?? <p className="hint">Choose what to share…</p>}{peek}{door}</div>, pip.document.body)}
     </div>
   )
 }

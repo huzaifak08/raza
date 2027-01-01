@@ -392,6 +392,32 @@ dialog p { overflow-wrap: anywhere; }
   transform: translateX(-50%);
 }
 
+/* People who want to join. */
+.door {
+  position: fixed;
+  top: 1rem;
+  left: 50%;
+  z-index: 3;
+  display: grid;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: calc(100vw - 1.5rem);
+  transform: translateX(-50%);
+}
+.door > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.6rem 0.6rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  background: var(--panel);
+  box-shadow: 0 8px 32px #0009;
+}
+.door span { flex: 1; min-width: 0; max-width: 22rem; margin-right: 0.5rem; overflow-wrap: anywhere; }
+.door button { padding: 0.55rem 1.1rem; white-space: nowrap; }
+.pip .door { top: 0.5rem; font-size: 0.85rem; }
+
 .muted-mark {
   position: absolute;
   top: 0.5rem;

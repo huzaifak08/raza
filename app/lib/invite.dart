@@ -144,8 +144,8 @@ class _InviteDialogState extends State<InviteDialog> {
           ),
           _recent(),
           const Text(
-            'They get an email with a button to join. For more than one person, put a comma between '
-            'addresses.',
+            'They get an email with a button to join, and come in directly. People with only the link '
+            'ask first. For more than one person, put a comma between addresses.',
             style: smallMuted,
           ),
           if (_sent case final sent?) Text(sent),

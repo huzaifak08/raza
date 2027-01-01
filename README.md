@@ -16,7 +16,7 @@ Status: calls, screen sharing, cursors, chat and email invites work.
 
 - `public/speed.bin`: random data that the app downloads to measure each person's speed (`src/connection.ts`).
 - `src/`: React app. `SharedScreen.tsx` and `pointing.ts` hold the cursors, `Call.tsx` the rest of the meeting.
-- `public/api/`: PHP endpoints, copied into `dist/api/` by the build. `create.php` makes a meeting link, `join.php` lets people into the call, `invite.php` emails the link, `health.php` checks the setup.
+- `public/api/`: PHP endpoints, copied into `dist/api/` by the build. `create.php` makes a meeting link, `join.php` lets people into the call, `admit.php` is for letting in someone who waits, `invite.php` emails the link, `health.php` checks the setup.
 - `public/.htaccess`: routes meeting links to the React app
 - `config.example.php`: template for the server config, which lives outside the web folder
 - `extension/`: optional Chrome extension that draws cursors on the shared Chrome page. It is not part of the website build.

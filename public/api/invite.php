@@ -45,6 +45,11 @@ if (count($times) + count($emails) > MAX_PER_DAY) {
 save_times($file, [...$times, ...array_fill(0, count($emails), time())]);
 
 $link = SITE . "/m/$meeting";
+// Only someone in the meeting can give others a pass, so that they can come in without asking. It is
+// behind a #, so that it does not end up in the server's logs.
+if (is_pass(text($body, 'pass'), $meeting, $config)) {
+    $link .= '#' . new_pass($meeting, 0, $config);
+}
 $safeName = htmlspecialchars($name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $plain = "$name invited you to a meeting on Raza.\r\n\r\nJoin here:\r\n$link\r\n\r\n"
     . "Open the link in your browser and enter your name. You do not need an account.\r\n";
