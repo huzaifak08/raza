@@ -180,6 +180,17 @@ async function links(events) {
   ok('links start the app, there is only one Raza, and it knows the last meeting')
 }
 
+/** Presses keys like a real keyboard, with their hardware codes: [virtual key, scan code]. */
+const KEYBOARD = `Add-Type -Name K -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);'`
+const paste = () =>
+  console.log('pasted:', powershell(`
+    ${KEYBOARD}
+    [void][W.U]::SetForegroundWindow($w); Start-Sleep -Milliseconds 200
+    [W.K]::keybd_event(0x11, 0x1D, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 50
+    [W.K]::keybd_event(0x56, 0x2F, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 50
+    [W.K]::keybd_event(0x56, 0x2F, 2, [UIntPtr]::Zero); [W.K]::keybd_event(0x11, 0x1D, 2, [UIntPtr]::Zero)
+    [System.Windows.Forms.Clipboard]::GetDataObject().GetFormats() -join ', '`))
+
 /** Files from the website, and pasted ones from the app. The chat is open. */
 async function files(events, website, write) {
   const big = Buffer.alloc(6_000_000, 'Raza')
@@ -195,12 +206,12 @@ async function files(events, website, write) {
     $g = [System.Drawing.Graphics]::FromImage($i); $g.Clear([System.Drawing.Color]::SteelBlue)
     $g.DrawString('Pasted in the app', (New-Object System.Drawing.Font 'Arial', 48), [System.Drawing.Brushes]::White, 60, 180)
     [System.Windows.Forms.Clipboard]::SetImage($i)`)
-  keys('^v')
+  paste()
   await sleep(1500)
   powershell(`
     $l = New-Object System.Collections.Specialized.StringCollection; [void]$l.Add('${path.resolve('big.bin')}')
     [System.Windows.Forms.Clipboard]::SetFileDropList($l)`)
-  keys('^v')
+  paste()
   await sleep(1500)
   picture('pasted')
   keys('{ENTER}')
@@ -221,7 +232,7 @@ async function holdSpace(events) {
   const talk = () => events().filter((e) => e.event === 'talk').map((e) => e.on)
   const space = (up) =>
     powershell(`
-      Add-Type -Name K -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);'
+      ${KEYBOARD}
       [W.K]::keybd_event(0x20, 0x39, ${up ? 2 : 0}, [UIntPtr]::Zero)`)
   space(false) // in the chat's text field
   space(true)
@@ -248,7 +259,7 @@ async function shortcutAndSounds(events, bina, cem) {
   assert(works, 'the shortcut is taken')
   const press = () =>
     powershell(`
-      Add-Type -Name K -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);'
+      ${KEYBOARD}
       [void][W.U]::ShowWindow($w, 6); Start-Sleep -Milliseconds 500
       foreach ($k in 0x11, 0x12, 0x4D) { [W.K]::keybd_event($k, 0, 0, [UIntPtr]::Zero) }
       Start-Sleep -Milliseconds 100
