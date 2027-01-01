@@ -202,9 +202,15 @@ class ChatSync {
       return;
     }
     try {
-      await _me?.sendBytes(
-        writeHistory(_chat.history()),
-        options: SendBytesOptions(topic: historyTopic, destinationIdentities: [person]),
+      await sendFileStream(
+        _room,
+        Uint8List.fromList(writeHistory(_chat.history())),
+        id: newFileId(),
+        topic: historyTopic,
+        name: '',
+        type: 'application/json',
+        attributes: const {},
+        to: person,
       );
     } catch (error) {
       log?.call({'event': 'history-problem', 'error': '$error'});

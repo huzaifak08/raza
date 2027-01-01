@@ -7,12 +7,14 @@ import 'package:livekit_client/livekit_client.dart';
 import 'package:livekit_client/src/proto/livekit_models.pb.dart'
     show DataPacket, DataStream_ByteHeader, DataStream_Chunk, DataStream_Header, DataStream_Trailer;
 
+import 'upload_speed.dart';
+
 /// Pieces that go at once.
 const _group = 16;
 
 /// Sends a byte stream, just like LocalParticipant.streamBytes. That waits for three answers from
 /// Windows after every 15 KB, which took half a minute for 2 MB while the app was drawing videos.
-/// This sends several pieces before it waits.
+/// This sends several pieces before it waits, and waits in a way that works on Windows.
 Future<void> sendFileStream(
   Room room,
   Uint8List bytes, {
@@ -52,7 +54,6 @@ Future<void> sendFileStream(
   try {
     final pieces = (bytes.length / kStreamChunkSize).ceil();
     for (var first = 0; first < pieces; first += _group) {
-      await room.engine.waitForBufferStatusLow(Reliability.reliable);
       final end = first + _group < pieces ? first + _group : pieces;
       await Future.wait([
         for (var i = first; i < end; i++)
@@ -68,6 +69,7 @@ Future<void> sendFileStream(
             ),
           ),
       ]);
+      await waitForUpload(room);
       onProgress?.call(end / pieces);
     }
   } finally {

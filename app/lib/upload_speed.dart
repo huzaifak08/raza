@@ -45,8 +45,38 @@ Future<void> measureUploadAgain(Room room) async {
   await room.engine.negotiate();
 }
 
+/// Waits until little is left to send. The library waits for a signal that never comes on Windows,
+/// so that it stops for good after 2 MB. This asks, and then also lets the library go on.
+Future<void> waitForUpload(Room room) async {
+  while (!room.engine.isClosed) {
+    final connection = room.engine.publisher?.pc;
+    final channel = connection is _Connection ? connection.reliable : null;
+    try {
+      final left = await channel?.getBufferedAmount();
+      if (left != null && left < 250000) {
+        channel!.onBufferedAmountLow?.call(left);
+        return;
+      }
+    } catch (_) {
+      // Reconnecting. A new channel comes soon, or the call ends.
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  throw StateError('The call has ended');
+}
+
 class _Connection extends RTCPeerConnectionNative {
   _Connection(super.id, super.configuration);
+
+  /// The channel for chat and files.
+  RTCDataChannel? reliable;
+
+  @override
+  Future<RTCDataChannel> createDataChannel(String label, RTCDataChannelInit options) async {
+    final channel = await super.createDataChannel(label, options);
+    if (label == '_reliable') reliable = channel;
+    return channel;
+  }
 
   /// In kilobits per second: more than a camera and a shared screen need together.
   int highest = 7500;
