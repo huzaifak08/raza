@@ -11,6 +11,7 @@
 #include <thread>
 #include <utility>
 
+#include "clipboard.h"
 #include "drawing.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "one_window.h"
@@ -112,6 +113,9 @@ bool FlutterWindow::OnCreate() {
     if (call.method_name() == "takeLink") {
       const std::string link = std::exchange(link_, "");
       return result->Success(flutter::EncodableValue(link));
+    }
+    if (call.method_name() == "clipboardFiles") {
+      return result->Success(flutter::EncodableValue(ReadClipboardFiles(GetHandle())));
     }
     if (call.method_name() == "defaultSpeaker") {
       return result->Success(flutter::EncodableValue(DefaultSpeaker()));

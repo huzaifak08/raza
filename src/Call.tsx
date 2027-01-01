@@ -29,6 +29,7 @@ import {
   type Room,
 } from 'livekit-client'
 import ChatPanel from './ChatPanel.tsx'
+import { summaryOf } from './chatFiles.ts'
 import { connectionOf, useSpeed } from './connection.ts'
 import DeviceButton from './DeviceButton.tsx'
 import Duration from './Duration.tsx'
@@ -49,6 +50,8 @@ import { useStarted } from './useStarted.ts'
 import { useNotices } from './useNotices.ts'
 import { useSounds } from './useSounds.ts'
 import { useToolbar } from './useToolbar.ts'
+import { useHoldToTalk } from './useHoldToTalk.ts'
+import { useFileDrop } from './useFileDrop.ts'
 import { useOverlay, type OverlayProblem } from './useOverlay.ts'
 import { useWakeLock } from './useWakeLock.ts'
 
@@ -121,7 +124,7 @@ export default function Call(props: {
     .sort((a, b) => (a.identity < b.identity ? -1 : 1))[0]
   const mine = presenter === me
   const lastMessage = chat.messages.at(-1)
-  useNotices(room, presenter, lastMessage)
+  useNotices(room, presenter, lastMessage?.earlier ? undefined : lastMessage)
   const cursorsOn = presenter?.attributes.cursors !== 'off'
   const call = useRef<HTMLDivElement>(null)
   const fullScreen = useFullScreen(call, !!presenter && !mine)
@@ -158,6 +161,12 @@ export default function Call(props: {
     }
   }
 
+  const talking = useHoldToTalk(me, (error) => setNotice(deviceErrorText(error, 'microphone')))
+  const dropping = useFileDrop((files) => {
+    chat.choose(files)
+    chat.setOpen(true)
+  })
+
   const toggleCursors = () =>
     void me
       .setAttributes({ cursors: cursorsOn ? 'off' : 'on' })
@@ -174,7 +183,7 @@ export default function Call(props: {
       unread: chat.unread,
       message:
         lastMessage && !lastMessage.mine && !mine
-          ? { name: lastMessage.name, colour: lastMessage.colour, text: lastMessage.text.slice(0, 200) }
+          ? { name: lastMessage.name, colour: lastMessage.colour, text: summaryOf(lastMessage).slice(0, 200) }
           : undefined,
       problem: notice,
       aloneUntil,
@@ -289,7 +298,7 @@ export default function Call(props: {
 
   const peek = chat.peek && (
     <button type="button" className="peek" onClick={() => chat.setOpen(true)}>
-      <b style={{ '--name': chat.peek.colour } as React.CSSProperties}>{chat.peek.name}</b> <span dir="auto">{chat.peek.text}</span>
+      <b style={{ '--name': chat.peek.colour } as React.CSSProperties}>{chat.peek.name}</b> <span dir="auto">{summaryOf(chat.peek)}</span>
     </button>
   )
 
@@ -329,6 +338,8 @@ export default function Call(props: {
         />
       )}
       {notice && <div className="notice" role="alert">{notice}</div>}
+      {talking && <div className="talking" role="status">You can talk now. Let go of Space to mute.</div>}
+      {dropping && <div className="dropping">Drop it here to add it to the chat</div>}
       <div className="controls">
         <DeviceButton
           room={room}
@@ -336,6 +347,7 @@ export default function Call(props: {
           on={me.isMicrophoneEnabled}
           icon={me.isMicrophoneEnabled ? mdiMicrophoneOutline : mdiMicrophoneOff}
           label={me.isMicrophoneEnabled ? 'Mute' : 'Unmute'}
+          title={me.isMicrophoneEnabled ? 'Mute' : 'Unmute, or hold Space to talk'}
           onToggle={() => toggle('microphone')}
           onError={setNotice}
         >

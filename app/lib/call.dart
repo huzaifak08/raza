@@ -46,6 +46,7 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
     _meeting.notice.addListener(_onNotice);
     _meeting.alone.addListener(_onAlone);
     HardwareKeyboard.instance.addHandler(_onKey);
+    FocusManager.instance.addEarlyKeyEventHandler(_onSpace);
     WidgetsBinding.instance.addObserver(this);
     _onNotice(); // the camera or microphone may have failed already
   }
@@ -56,6 +57,7 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
     _meeting.notice.removeListener(_onNotice);
     _meeting.alone.removeListener(_onAlone);
     HardwareKeyboard.instance.removeHandler(_onKey);
+    FocusManager.instance.removeEarlyKeyEventHandler(_onSpace);
     WidgetsBinding.instance.removeObserver(this);
     _noticeTimer?.cancel();
     if (_full) unawaited(AppWindow.fullScreen(false));
@@ -66,6 +68,8 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
   /// island (island.dart). Without them they are not even downloaded.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The app does not hear the key go up in another window.
+    if (state != AppLifecycleState.resumed) _meeting.talk(false);
     final minimized = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
     if (minimized == _minimized) return;
     setState(() => _minimized = minimized);
@@ -126,6 +130,29 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
       return true;
     }
     return false;
+  }
+
+  /// Muted people can hold the space bar to talk.
+  KeyEventResult _onSpace(KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.space) return KeyEventResult.ignored;
+    if (_meeting.talking) {
+      if (event is KeyUpEvent) _meeting.talk(false);
+      return KeyEventResult.handled;
+    }
+    if (event is! KeyDownEvent || _meeting.micOn) return KeyEventResult.ignored;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return KeyEventResult.ignored;
+    final keys = HardwareKeyboard.instance;
+    if (keys.isControlPressed || keys.isAltPressed || keys.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    // Someone is typing, or went to a button with the keyboard.
+    final focus = FocusManager.instance.primaryFocus?.context;
+    if (focus?.findAncestorStateOfType<EditableTextState>() != null ||
+        focus?.findAncestorWidgetOfExactType<InkWell>() != null) {
+      return KeyEventResult.ignored;
+    }
+    _meeting.talk(true);
+    return KeyEventResult.handled;
   }
 
   Future<void> _try(Future<void> Function() action) async {
@@ -279,6 +306,8 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
                 child: ChatPeek(chat: _chat),
               ),
               Positioned(left: 24, right: 24, bottom: 96, child: _Notice(_meeting.notice)),
+              if (_meeting.talking)
+                const Positioned(left: 24, right: 24, bottom: 100, child: _Talking()),
             ],
           ),
         );
@@ -388,9 +417,11 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
 
   String get _muteKeys => _meeting.muteShortcut ? ' (Ctrl+Alt+M, in any app)' : '';
 
+  String get _micLabel => '${_meeting.micOn ? 'Mute' : 'Unmute, or hold Space to talk'}$_muteKeys';
+
   Widget _mic(double size) => RoundButton(
     icon: _meeting.micOn ? Icons.mic_none : Icons.mic_off,
-    label: '${_meeting.micOn ? 'Mute' : 'Unmute'}$_muteKeys',
+    label: _micLabel,
     style: _meeting.micOn ? RoundStyle.normal : RoundStyle.off,
     width: size,
     height: size,
@@ -423,7 +454,7 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
               children: [
                 _DeviceButton(
                   icon: _meeting.micOn ? Icons.mic_none : Icons.mic_off,
-                  label: '${_meeting.micOn ? 'Mute' : 'Unmute'}$_muteKeys',
+                  label: _micLabel,
                   tooltip: 'Choose microphone and speaker',
                   on: _meeting.micOn,
                   onPressed: _meeting.toggleMic,
@@ -585,6 +616,25 @@ class _Sharing extends StatelessWidget {
             child: FilledButton(onPressed: onStop, child: const Text('Stop sharing')),
           ),
         ],
+      ),
+    ),
+  );
+}
+
+class _Talking extends StatelessWidget {
+  const _Talking();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xff15803d),
+        borderRadius: BorderRadius.circular(32),
+      ),
+      child: const Text(
+        'You can talk now. Let go of Space to mute.',
+        style: TextStyle(fontWeight: FontWeight.w600),
       ),
     ),
   );

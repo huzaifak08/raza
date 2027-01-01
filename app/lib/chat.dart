@@ -6,11 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'chat_files.dart';
+import 'file_dialogs.dart';
 import 'theme.dart';
+import 'window.dart';
 
 /// Must stay the same as in src/useChat.ts, because website and app users share a call.
 const chatTopic = 'chat';
-const _longest = 2000;
 const _peekLasts = Duration(seconds: 6);
 const _groupWithin = Duration(minutes: 1);
 
@@ -19,26 +21,44 @@ typedef ChatMessage = ({
   String name,
   Color colour,
   bool mine,
-  String text,
+  String text, // empty for a file
   DateTime time,
+  ChatFile? file,
+  bool earlier, // from before this person joined
 });
+
+/// One line, where there is no room for a picture.
+String summaryOf(ChatMessage message) => switch (message.file) {
+  null => message.text.replaceAll('\n', ' '),
+  final file when file.isPicture => 'sent a picture',
+  final file => 'sent ${file.name}',
+};
 
 /// The text of a message from someone else, or null if there is none.
 String? readChat(List<int> data) {
   final text = utf8.decode(data, allowMalformed: true).trim();
   if (text.isEmpty) return null;
-  return text.length > _longest ? text.substring(0, _longest) : text;
+  return text.length > maxMessage ? text.substring(0, maxMessage) : text;
 }
 
-/// Messages go straight to the people in the call. They are stored nowhere and end with the call.
+/// Messages and files go straight to the people in the call. No server stores them: people who join
+/// later get them from the others, and they are gone when everyone has left.
 class Chat extends ChangeNotifier {
-  Chat({required this._send});
+  Chat({required this._send, required this._sendFile, required this.fetch});
 
   final Future<void> Function(String text) _send;
+  final void Function(ChatFile file) _sendFile;
+
+  /// Gets the file of a message that is not here yet, or sends an own one again.
+  final void Function(ChatMessage message) fetch;
   final List<ChatMessage> messages = [];
 
   /// Kept here, so that closing the panel does not lose it.
   final draft = TextEditingController();
+
+  /// Chosen, but not sent yet.
+  final List<ChatFile> files = [];
+  String problem = '';
   bool _open = false;
   int _seen = 0;
   Timer? _timer;
@@ -58,12 +78,105 @@ class Chat extends ChangeNotifier {
 
   Future<void> send(String text) => _send(text);
 
+  /// Tells that one of the files changed.
+  void changed() => notifyListeners();
+
+  void choose(List<PickedFile> picked) {
+    final problems = <String>[];
+    for (final (:name, :bytes, :size) in picked) {
+      if (size > maxFile) {
+        problems.add('$name is too large. Files can have 10 MB at most.');
+      } else if (size == 0) {
+        problems.add('$name is empty, or a folder.');
+      } else if (bytes != null) {
+        files.add(
+          ChatFile(id: newFileId(), name: name, type: typeOf(name), size: size, bytes: bytes),
+        );
+      }
+    }
+    problem = problems.join(' ');
+    notifyListeners();
+  }
+
+  void unchoose(ChatFile file) {
+    files.remove(file);
+    problem = '';
+    notifyListeners();
+  }
+
+  void sendChosen() {
+    final chosen = [...files];
+    files.clear();
+    problem = '';
+    chosen.forEach(_sendFile);
+    notifyListeners();
+  }
+
+  ChatFile? fileWith(String id) =>
+      messages.map((m) => m.file).nonNulls.where((f) => f.id == id).firstOrNull;
+
+  /// For people who join later.
+  List<EarlierMessage> history() {
+    final now = DateTime.now();
+    return [
+      for (final m in messages)
+        if (m.file?.state != FileState.failed)
+          (
+            from: m.from,
+            name: m.name,
+            colour: '#${(m.colour.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}',
+            text: m.text,
+            ago: now.difference(m.time),
+            file: m.file,
+          ),
+    ];
+  }
+
+  /// Puts what others wrote before this person [joined] above the rest. Returns what was new.
+  List<ChatMessage> addEarlier(
+    List<EarlierMessage> given, {
+    required DateTime joined,
+    required String me,
+  }) {
+    final now = DateTime.now();
+    final here = [...messages];
+    final earlier = <ChatMessage>[];
+    for (final m in given) {
+      final time = now.subtract(m.ago);
+      // Those sent while this person was joining may have arrived here as well.
+      if (time.isAfter(joined.subtract(const Duration(seconds: 5)))) {
+        final same = here.indexWhere(
+          (h) => m.file == null ? h.from == m.from && h.text == m.text : h.file?.id == m.file!.id,
+        );
+        if (same >= 0) {
+          here.removeAt(same);
+          continue;
+        }
+      }
+      earlier.add((
+        from: m.from,
+        name: m.name,
+        colour: teamColour(m.colour),
+        mine: m.from == me,
+        text: m.text,
+        time: time,
+        file: m.file,
+        earlier: true,
+      ));
+    }
+    messages.insertAll(0, earlier);
+    if (_open || _seen > 0) _seen += earlier.length;
+    notifyListeners();
+    return earlier;
+  }
+
   void add({
     required String from,
     required String name,
     required Color colour,
     required bool mine,
     required String text,
+    ChatFile? file,
   }) {
     final message = (
       from: from,
@@ -72,6 +185,8 @@ class Chat extends ChangeNotifier {
       mine: mine,
       text: text,
       time: DateTime.now(),
+      file: file,
+      earlier: false,
     );
     messages.add(message);
     if (!mine) {
@@ -127,7 +242,7 @@ class ChatPeek extends StatelessWidget {
                       color: Color.lerp(message.colour, Colors.white, 0.25),
                     ),
                   ),
-                  TextSpan(text: message.text.replaceAll('\n', ' ')),
+                  TextSpan(text: summaryOf(message)),
                 ],
               ),
               maxLines: 1,
@@ -168,15 +283,33 @@ class _ChatPanelState extends State<ChatPanel> {
     final enter =
         event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey == LogicalKeyboardKey.numpadEnter;
+    final control = HardwareKeyboard.instance.isControlPressed;
+    if (control && event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.keyV) {
+      unawaited(_paste());
+    }
     if (!enter || HardwareKeyboard.instance.isShiftPressed) return KeyEventResult.ignored;
     if (_chat.draft.value.isComposingRangeValid) return KeyEventResult.ignored;
     if (event is KeyDownEvent) unawaited(_submit());
     return KeyEventResult.handled;
   }
 
+  /// Pictures and files. The text field takes text by itself.
+  Future<void> _paste() async {
+    final found = await AppWindow.clipboardFiles();
+    if (found.isNotEmpty && mounted) _chat.choose(found);
+  }
+
+  Future<void> _pick() async {
+    final picked = await pickFiles();
+    if (!mounted) return;
+    if (picked.isNotEmpty) _chat.choose(picked);
+    _focus.requestFocus();
+  }
+
   Future<void> _submit() async {
     final text = _chat.draft.text.trim();
-    if (text.isEmpty || _busy) return;
+    if (_busy || text.isEmpty && _chat.files.isEmpty) return;
+    if (text.isEmpty) return _chat.sendChosen();
     setState(() {
       _busy = true;
       _failed = false;
@@ -184,6 +317,7 @@ class _ChatPanelState extends State<ChatPanel> {
     try {
       await _chat.send(text);
       _chat.draft.clear();
+      _chat.sendChosen();
     } on Exception {
       _failed = true;
     }
@@ -231,16 +365,17 @@ class _ChatPanelState extends State<ChatPanel> {
                 final at = _chat.messages.length - 1 - i;
                 if (at < 0) {
                   return const Text(
-                    'Only people in the call now can see new messages. The chat is gone when you '
-                    'leave.',
+                    'People who join later can read this chat too. Nothing is stored: it is gone when '
+                    'everyone has left.',
                     style: smallMuted,
                   );
                 }
                 final message = _chat.messages[at];
                 final before = at > 0 ? _chat.messages[at - 1] : null;
                 return _Bubble(
-                  key: ValueKey(at),
+                  key: ValueKey((message.time, at)),
                   message: message,
+                  onFetch: () => _chat.fetch(message),
                   first:
                       before?.from != message.from ||
                       message.time.difference(before!.time) >= _groupWithin,
@@ -250,10 +385,30 @@ class _ChatPanelState extends State<ChatPanel> {
           ),
         ),
         if (_failed) const ErrorText('Not sent. Check your connection and try again.'),
+        if (_chat.problem.isNotEmpty) ErrorText(_chat.problem),
+        if (_chat.files.isNotEmpty)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 150),
+            child: SingleChildScrollView(
+              child: Column(
+                spacing: 6,
+                children: [
+                  for (final file in _chat.files)
+                    _Chosen(file: file, onRemove: () => _chat.unchoose(file)),
+                ],
+              ),
+            ),
+          ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           spacing: 8,
           children: [
+            RoundButton(
+              icon: Icons.attach_file,
+              label: 'Add pictures or files',
+              width: 48,
+              onPressed: _pick,
+            ),
             Expanded(
               child: TextField(
                 controller: _chat.draft,
@@ -261,7 +416,7 @@ class _ChatPanelState extends State<ChatPanel> {
                 autofocus: true,
                 minLines: 1,
                 maxLines: 5,
-                maxLength: _longest,
+                maxLength: maxMessage,
                 style: const TextStyle(fontSize: 15),
                 decoration: InputDecoration(
                   hintText: 'Send a message',
@@ -285,7 +440,9 @@ class _ChatPanelState extends State<ChatPanel> {
                 label: 'Send message',
                 width: 48,
                 style: RoundStyle.active,
-                onPressed: _busy || draft.text.trim().isEmpty ? null : _submit,
+                onPressed: _busy || draft.text.trim().isEmpty && _chat.files.isEmpty
+                    ? null
+                    : _submit,
               ),
             ),
           ],
@@ -297,8 +454,9 @@ class _ChatPanelState extends State<ChatPanel> {
 
 /// Other people's messages are on the left, your own on the right.
 class _Bubble extends StatelessWidget {
-  const _Bubble({super.key, required this.message, required this.first});
+  const _Bubble({super.key, required this.message, required this.first, required this.onFetch});
   final ChatMessage message;
+  final VoidCallback onFetch;
 
   /// Starts a group of messages from one person.
   final bool first;
@@ -356,11 +514,17 @@ class _Bubble extends StatelessWidget {
                               ],
                             ),
                           ),
-                        _MessageText(message.text),
+                        if (message.file case final file?)
+                          _FileView(file: file, mine: mine)
+                        else
+                          _MessageText(message.text),
                       ],
                     ),
                   ),
-                  _CopyButton(message.text),
+                  if (message.file case final file?)
+                    _FileButton(file: file, onFetch: onFetch)
+                  else
+                    _CopyButton(message.text),
                 ],
               ),
               Padding(
@@ -462,16 +626,241 @@ class _CopyButtonState extends State<_CopyButton> {
   }
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: _copied ? 'Copied' : 'Copy message',
+  Widget build(BuildContext context) => _SmallButton(
+    icon: _copied ? Icons.check : Icons.copy_outlined,
+    label: _copied ? 'Copied' : 'Copy message',
+    colour: _copied ? const Color(0xff4cd787) : const Color(0xb0ffffff),
     onPressed: _copy,
-    icon: Icon(_copied ? Icons.check : Icons.copy_outlined, size: 16),
+  );
+}
+
+class _SmallButton extends StatelessWidget {
+  const _SmallButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.colour = const Color(0xb0ffffff),
+  });
+  final IconData icon;
+  final String label;
+  final Color colour;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: label,
+    onPressed: onPressed,
+    icon: Icon(icon, size: 16),
     padding: EdgeInsets.zero,
     style: IconButton.styleFrom(
       fixedSize: const Size.square(28),
       minimumSize: Size.zero,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      foregroundColor: _copied ? const Color(0xff4cd787) : const Color(0xb0ffffff),
+      foregroundColor: colour,
+    ),
+  );
+}
+
+/// Saves the file, or gets it if it is not here.
+class _FileButton extends StatelessWidget {
+  const _FileButton({required this.file, required this.onFetch});
+  final ChatFile file;
+  final VoidCallback onFetch;
+
+  @override
+  Widget build(BuildContext context) => switch (file.state) {
+    FileState.moving => const SizedBox(width: 6),
+    FileState.ready => _SaveButton(file),
+    FileState.offered => _SmallButton(
+      icon: Icons.download_outlined,
+      label: 'Download',
+      onPressed: onFetch,
+    ),
+    FileState.failed => _SmallButton(icon: Icons.refresh, label: 'Try again', onPressed: onFetch),
+  };
+}
+
+class _SaveButton extends StatefulWidget {
+  const _SaveButton(this.file);
+  final ChatFile file;
+
+  @override
+  State<_SaveButton> createState() => _SaveButtonState();
+}
+
+class _SaveButtonState extends State<_SaveButton> {
+  bool? _saved;
+
+  Future<void> _save() async {
+    final saved = await saveFile(widget.file);
+    if (!mounted || saved == null) return;
+    setState(() => _saved = saved);
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (mounted) setState(() => _saved = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, label, colour) = switch (_saved) {
+      null => (Icons.download_outlined, 'Save', const Color(0xb0ffffff)),
+      true => (Icons.check, 'Saved', const Color(0xff4cd787)),
+      false => (Icons.error_outline, 'Could not save', const Color(0xffff8a8a)),
+    };
+    return _SmallButton(icon: icon, label: label, colour: colour, onPressed: _save);
+  }
+}
+
+class _FileView extends StatelessWidget {
+  const _FileView({required this.file, required this.mine});
+  final ChatFile file;
+  final bool mine;
+
+  String get _status => switch (file.state) {
+    FileState.moving => '${mine ? 'Sending' : 'Receiving'}… ${(file.progress * 100).round()}%',
+    FileState.failed => mine ? 'Not sent' : 'Could not get it',
+    _ => sizeText(file.size),
+  };
+
+  void _showLarge(BuildContext context) => unawaited(
+    showDialog<void>(
+      context: context,
+      barrierColor: const Color(0xe60d0c13),
+      builder: (context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Navigator.pop(context),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Image.memory(file.bytes!, semanticLabel: file.name),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = file.bytes;
+    if (bytes == null || !file.isPicture) return _row();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Tooltip(
+          message: 'Show larger',
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: () => _showLarge(context),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 220),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.memory(
+                    bytes,
+                    semanticLabel: file.name,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => _row(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (file.state != FileState.ready) Text(_status, style: _small),
+      ],
+    );
+  }
+
+  static const _small = TextStyle(
+    fontSize: 12,
+    color: Color(0xb0ffffff),
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
+  Widget _row() => Column(
+    children: [
+      _FileLine(
+        name: file.name,
+        below: Text(_status, style: _small),
+      ),
+      if (file.state == FileState.moving)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: LinearProgressIndicator(
+            value: file.progress,
+            minHeight: 3,
+            borderRadius: BorderRadius.circular(3),
+            color: Look.accentLight,
+            backgroundColor: const Color(0x20ffffff),
+          ),
+        ),
+    ],
+  );
+}
+
+class _FileLine extends StatelessWidget {
+  const _FileLine({required this.name, required this.below, this.picture});
+  final String name;
+  final Widget below;
+  final Widget? picture;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 10,
+    children: [
+      picture ?? const Icon(Icons.insert_drive_file_outlined, size: 20),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              name,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 14.4),
+            ),
+            below,
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// A file that will go with the next message.
+class _Chosen extends StatelessWidget {
+  const _Chosen({required this.file, required this.onRemove});
+  final ChatFile file;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(8, 5, 5, 5),
+    decoration: BoxDecoration(
+      color: const Color(0x12ffffff),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: _FileLine(
+            name: file.name,
+            below: Text(sizeText(file.size), style: _FileView._small),
+            picture: !file.isPicture
+                ? null
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: Image.memory(
+                      file.bytes!,
+                      width: 40,
+                      height: 40,
+                      cacheWidth: 120,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
+                    ),
+                  ),
+          ),
+        ),
+        _SmallButton(icon: Icons.close, label: 'Remove ${file.name}', onPressed: onRemove),
+      ],
     ),
   );
 }

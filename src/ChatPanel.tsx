@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { mdiAlertCircleOutline, mdiCheck, mdiClose, mdiContentCopy, mdiSend } from '@mdi/js'
-import { IconButton } from './IconButton.tsx'
-import { MAX_MESSAGE, type Chat } from './useChat.ts'
+import {
+  mdiAlertCircleOutline,
+  mdiCheck,
+  mdiClose,
+  mdiContentCopy,
+  mdiDownload,
+  mdiFileOutline,
+  mdiPaperclip,
+  mdiRefresh,
+  mdiSend,
+} from '@mdi/js'
+import { MAX_MESSAGE, isPicture, sizeText, type ChatFile } from './chatFiles.ts'
+import { Icon, IconButton } from './IconButton.tsx'
+import type { Chat } from './useChat.ts'
 
 const GROUP_WITHIN = 60_000
 
@@ -11,6 +22,7 @@ export default function ChatPanel({ chat }: { chat: Chat }) {
   const [failed, setFailed] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
   const atEnd = useRef(true)
 
   useEffect(() => {
@@ -22,15 +34,20 @@ export default function ChatPanel({ chat }: { chat: Chat }) {
   useEffect(() => {
     if (atEnd.current || messages.at(-1)?.mine) list.current?.scrollTo(0, list.current.scrollHeight)
   }, [messages])
+  const follow = () => {
+    if (atEnd.current) list.current?.scrollTo(0, list.current.scrollHeight)
+  }
 
   async function submit() {
     const text = draft.trim()
-    if (!text || busy) return
+    if (busy || (!text && !chat.files.length)) return
+    if (!text) return chat.sendChosen()
     setBusy(true)
     setFailed(false)
     try {
       await chat.send(text)
       chat.setDraft('')
+      chat.sendChosen()
     } catch {
       setFailed(true)
     } finally {
@@ -57,7 +74,7 @@ export default function ChatPanel({ chat }: { chat: Chat }) {
         }}
       >
         <p className="muted small">
-          Only people in the call now can see new messages. The chat is gone when you leave.
+          People who join later can read this chat too. Nothing is stored: it is gone when everyone has left.
         </p>
         {messages.map((m, i) => {
           const before = messages[i - 1]
@@ -68,7 +85,7 @@ export default function ChatPanel({ chat }: { chat: Chat }) {
               key={m.id}
               className={`message ${m.mine ? 'mine' : ''} ${grouped ? '' : 'first'}`}
             >
-              <CopyButton text={m.text} />
+              {m.file ? <FileButton file={m.file} onFetch={() => chat.fetch(m.file!.id)} /> : <CopyButton text={m.text} />}
               {!grouped && !m.mine && (
                 <p className="from">
                   <i style={{ background: m.colour }} />
@@ -76,19 +93,51 @@ export default function ChatPanel({ chat }: { chat: Chat }) {
                 </p>
               )}
               {m.mine && <span className="sr-only">You:</span>}
-              <p className="text" dir="auto">{withLinks(m.text)}</p>
+              {m.file ? (
+                <FileView file={m.file} mine={m.mine} onSize={follow} />
+              ) : (
+                <p className="text" dir="auto">{withLinks(m.text)}</p>
+              )}
               <time>{m.time.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time>
             </div>
           )
         })}
       </div>
       {failed && <p className="error small" role="alert">Not sent. Check your connection and try again.</p>}
+      {chat.problem && <p className="error small" role="alert">{chat.problem}</p>}
+      {chat.files.length > 0 && (
+        <ul className="chosen" aria-label="Files to send">
+          {chat.files.map(({ id, file, url }) => (
+            <li key={id}>
+              {url ? <img src={url} alt="" /> : <Icon path={mdiFileOutline} />}
+              <span>{file.name}<small>{sizeText(file.size)}</small></span>
+              <IconButton icon={mdiClose} label={`Remove ${file.name}`} onClick={() => chat.unchoose(id)} />
+            </li>
+          ))}
+        </ul>
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault()
           void submit()
         }}
       >
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          onChange={({ currentTarget }) => {
+            chat.choose(currentTarget.files ?? [])
+            currentTarget.value = '' // so that the same file can be chosen again
+            input.current?.focus()
+          }}
+        />
+        <IconButton
+          icon={mdiPaperclip}
+          label="Add pictures or files"
+          onClick={() => picker.current?.click()}
+        />
         <textarea
           ref={input}
           aria-label="Message"
@@ -99,6 +148,13 @@ export default function ChatPanel({ chat }: { chat: Chat }) {
           enterKeyHint="send"
           value={draft}
           onChange={(event) => chat.setDraft(event.target.value)}
+          onPaste={(event) => {
+            const { files, types } = event.clipboardData
+            // Word and Excel add a picture of the text that was copied.
+            if (!files.length || types.includes('text/plain')) return
+            event.preventDefault()
+            chat.choose(files)
+          }}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
             event.preventDefault()
@@ -110,10 +166,70 @@ export default function ChatPanel({ chat }: { chat: Chat }) {
           icon={mdiSend}
           label="Send message"
           className="active"
-          disabled={busy || !draft.trim()}
+          disabled={busy || (!draft.trim() && !chat.files.length)}
         />
       </form>
     </aside>
+  )
+}
+
+/** Saves the file, or gets it if it is not here. */
+function FileButton({ file, onFetch }: { file: ChatFile; onFetch: () => void }) {
+  if (file.state === 'moving') return null
+  if (file.state === 'ready' && file.url) {
+    return (
+      <a className="round copy" href={file.url} download={file.name} title="Save" aria-label={`Save ${file.name}`}>
+        <Icon path={mdiDownload} />
+      </a>
+    )
+  }
+  const failed = file.state === 'failed'
+  return (
+    <IconButton
+      icon={failed ? mdiRefresh : mdiDownload}
+      label={failed ? 'Try again' : 'Download'}
+      className="copy"
+      onClick={onFetch}
+    />
+  )
+}
+
+function FileView({ file, mine, onSize }: { file: ChatFile; mine: boolean; onSize: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [broken, setBroken] = useState(false)
+  const { state, url, name } = file
+  const percent = `${Math.round(file.progress * 100)}%`
+  const status =
+    state === 'moving'
+      ? `${mine ? 'Sending' : 'Receiving'}… ${percent}`
+      : state === 'failed'
+        ? mine ? 'Not sent' : 'Could not get it'
+        : sizeText(file.size)
+  if (url && isPicture(file) && !broken) {
+    const picture = <img src={url} alt={name} onLoad={onSize} onError={() => setBroken(true)} />
+    return (
+      <div className="picture-message">
+        <button type="button" title="Show larger" onClick={() => dialog.current?.showModal()}>{picture}</button>
+        {state !== 'ready' && <small role="status">{status}</small>}
+        <dialog
+          ref={dialog}
+          className="viewer"
+          aria-label={name}
+          onKeyDown={(event) => event.stopPropagation()} // Escape closes only this, not the chat
+          onClick={() => dialog.current?.close()}
+        >
+          <img src={url} alt={name} />
+          <IconButton icon={mdiClose} label="Close" />
+        </dialog>
+      </div>
+    )
+  }
+  return (
+    <div className="file">
+      <Icon path={mdiFileOutline} />
+      <span>{name}<small role="status">{status}</small></span>
+      {state === 'moving' && <i style={{ width: percent }} />}
+    </div>
   )
 }
 

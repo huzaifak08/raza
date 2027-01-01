@@ -11,6 +11,7 @@ import 'package:raza/alone.dart';
 import 'package:raza/api.dart';
 import 'package:raza/call.dart';
 import 'package:raza/chat.dart';
+import 'package:raza/chat_files.dart';
 import 'package:raza/connection.dart';
 import 'package:raza/home.dart';
 import 'package:raza/invite.dart';
@@ -291,7 +292,7 @@ void main() {
 
   testWidgets('shows messages in the chat', (tester) async {
     final sent = <String>[];
-    final chat = Chat(send: (text) async => sent.add(text));
+    final chat = Chat(send: (text) async => sent.add(text), sendFile: (_) {}, fetch: (_) {});
     void receive(String text) =>
         chat.add(from: 'b', name: 'Bina', colour: Colors.green, mine: false, text: text);
     receive('See https://example.com.');
@@ -318,6 +319,103 @@ void main() {
     await tester.pump();
     expect(sent, ['Hello']);
     expect(chat.draft.text, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+    chat.dispose();
+  });
+
+  test('reads and writes earlier messages and requests', () {
+    expect(readAsk(writeAsk()), (history: true, file: null));
+    expect(readAsk(writeAsk(file: 'x')), (history: false, file: 'x'));
+    for (final bad in ['', '[]', '{"file":1}', 'null']) {
+      expect(readAsk(utf8.encode(bad)), isNull);
+      expect(readHistory(utf8.encode(bad)), isEmpty);
+    }
+    // As the website writes it.
+    final given = readHistory(
+      utf8.encode(
+        '[{"from":"a","name":"Ali","colour":"#e5484d","text":"Hi سلام","ago":60000},'
+        '{"from":"a","name":"Ali","colour":"red","text":"","ago":-5,'
+        '"file":{"id":"1","name":"../a\u202egnp.exe","type":"text/html","size":5}},'
+        '{"from":"a","text":"","file":{"id":"2","name":"b","type":"","size":99999999}},'
+        '{"from":"a","text":" "},3,null]',
+      ),
+    );
+    expect(given.length, 2);
+    expect((given[0].text, given[0].ago), ('Hi سلام', const Duration(minutes: 1)));
+    expect((given[1].file!.name, given[1].ago), ('.._a_gnp.exe', Duration.zero));
+    expect(given[1].file!.isPicture, isFalse);
+    final again = readHistory(writeHistory(given));
+    expect((again[0].from, again[0].colour, again[1].file!.size), ('a', '#e5484d', 5));
+    expect(cleanName('${'x' * 300}.pdf'), '${'x' * 100}.pdf');
+    expect(cleanName(' '), 'file');
+  });
+
+  test('puts earlier messages above, without those that arrived twice', () {
+    final chat = Chat(send: (_) async {}, sendFile: (_) {}, fetch: (_) {});
+    chat.add(from: 'a', name: 'Ali', colour: Colors.red, mine: false, text: 'Live');
+    EarlierMessage m(String from, String text, int seconds) => (
+      from: from,
+      name: from,
+      colour: '#e5484d',
+      text: text,
+      ago: Duration(seconds: seconds),
+      file: null,
+    );
+    final added = chat.addEarlier(
+      [m('me', 'Mine', 90), m('a', 'Live', 60), m('a', 'Live', 0)],
+      joined: DateTime.now(),
+      me: 'me',
+    );
+    expect(added.length, 2); // the second "Live" is the one that is here
+    expect(chat.messages.map((m) => (m.text, m.mine, m.earlier)), [
+      ('Mine', true, true),
+      ('Live', false, true),
+      ('Live', false, false),
+    ]);
+    expect(chat.unread, 2);
+    chat.dispose();
+  });
+
+  testWidgets('sends and shows files', (tester) async {
+    final sent = <ChatFile>[];
+    final fetched = <ChatMessage>[];
+    final chat = Chat(send: (_) async {}, sendFile: sent.add, fetch: fetched.add)..open = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: razaTheme,
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: chat,
+            builder: (_, _) => ChatPanel(chat: chat),
+          ),
+        ),
+      ),
+    );
+    chat.choose([
+      (name: 'notes.txt', bytes: Uint8List(1500), size: 1500),
+      (name: 'film.mp4', bytes: null, size: 20000000),
+      (name: 'folder', bytes: null, size: 0),
+    ]);
+    await tester.pump();
+    expect(find.text('2 KB'), findsOne);
+    expect(find.textContaining('film.mp4 is too large'), findsOne);
+    expect(find.textContaining('folder is empty'), findsOne);
+    await tester.tap(find.byTooltip('Send message'));
+    await tester.pump();
+    expect(sent.single.name, 'notes.txt');
+    expect(chat.files, isEmpty);
+
+    final file = ChatFile(id: '1', name: 'a.pdf', type: '', size: 9);
+    chat.add(from: 'b', name: 'Bina', colour: Colors.green, mine: false, text: '', file: file);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Download'));
+    expect(fetched.single.file, file);
+    file
+      ..state = FileState.moving
+      ..progress = 0.5;
+    chat.changed();
+    await tester.pump();
+    expect(find.text('Receiving… 50%'), findsOne);
     await tester.pumpWidget(const SizedBox());
     chat.dispose();
   });

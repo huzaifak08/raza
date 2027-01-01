@@ -455,6 +455,38 @@ dialog p { overflow-wrap: anywhere; }
 .message .copy.copied { color: #4cd787; }
 .message .copy.failed { color: #ff8a8a; }
 .message .copy .icon { width: 1rem; height: 1rem; }
+.message .copy { display: grid; place-items: center; }
+.picture-message { grid-column: 1; }
+.picture-message button { display: block; padding: 0; border-radius: 0.6rem; background: none; }
+.picture-message button img { display: block; max-width: 100%; max-height: 14rem; border-radius: 0.6rem; }
+.picture-message small, .file small { color: #ffffffb0; font-size: 0.75rem; }
+.file { grid-column: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.2rem 0.6rem; padding: 0.2rem 0; }
+.file span, .chosen span { min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; line-height: 1.35; }
+.file small, .chosen small { display: block; font-variant-numeric: tabular-nums; }
+.file i { grid-column: 1 / -1; height: 3px; border-radius: 3px; background: var(--accent-light); transition: width 200ms; }
+.viewer { max-width: none; max-height: none; width: 100vw; height: 100dvh; padding: 1rem; border: 0; background: #0d0c13e6; color: inherit; cursor: zoom-out; }
+.viewer::backdrop { background: none; }
+.viewer img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.viewer .round { position: absolute; top: max(1rem, env(safe-area-inset-top)); right: max(1rem, env(safe-area-inset-right)); }
+.chosen { display: grid; gap: 0.4rem; max-height: 9rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.chosen li { display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 0.3rem 0.3rem 0.5rem; border-radius: 0.75rem; background: #ffffff12; }
+.chosen img { flex: none; width: 2.5rem; height: 2.5rem; border-radius: 0.4rem; object-fit: cover; }
+.chosen span { flex: 1; }
+.chosen small { color: var(--soft); font-size: 0.75rem; }
+.chosen .round { flex: none; width: 2rem; height: 2rem; background: none; }
+.talking, .dropping { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); pointer-events: none; }
+.talking { bottom: 6.5rem; padding: 0.6rem 1.1rem; border-radius: 2rem; background: #15803d; color: #fff; font-weight: 600; }
+.dropping {
+  inset: 0.75rem;
+  transform: none;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent-light);
+  border-radius: 1.25rem;
+  background: #0d0c13cc;
+  font-size: 1.3rem;
+  font-weight: 600;
+}
 .chat form { display: flex; align-items: flex-end; gap: 0.5rem; }
 .chat form .round { flex: none; width: 3rem; }
 .chat textarea {

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'file_dialogs.dart';
+
 /// Short notes made for Raza, in sounds/.
 enum CallSound { join, leave, message }
 
@@ -72,6 +74,20 @@ abstract final class AppWindow {
       });
     } on MissingPluginException {
       // Not on Windows.
+    }
+  }
+
+  /// Pictures and files that were copied in another app. Empty if there is text, because that is pasted
+  /// already.
+  static Future<List<PickedFile>> clipboardFiles() async {
+    try {
+      final found = await _channel.invokeMapMethod<String, Object?>('clipboardFiles') ?? const {};
+      if (found['png'] case final Uint8List png when png.isNotEmpty) {
+        return [(name: 'Picture.png', bytes: png, size: png.length)];
+      }
+      return await readFiles([...?(found['paths'] as List?)?.cast<String>()]);
+    } on MissingPluginException {
+      return const []; // not on Windows
     }
   }
 

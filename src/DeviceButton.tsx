@@ -11,6 +11,7 @@ export default function DeviceButton(props: {
   on: boolean
   icon: string
   label: string
+  title?: string
   onToggle: () => void
   onError: (message: string) => void
   /** More choices below the devices. */
@@ -76,6 +77,7 @@ export default function DeviceButton(props: {
       <IconButton
         icon={props.icon}
         label={props.label}
+        title={props.title ?? props.label}
         className={on ? '' : 'off'}
         onClick={props.onToggle}
       />

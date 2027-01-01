@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'alone.dart';
 import 'api.dart';
 import 'call.dart' show durationText;
+import 'chat.dart' show summaryOf;
 import 'connection.dart';
 import 'island_view.dart';
 import 'meeting.dart';
@@ -144,7 +145,7 @@ class Island {
       unread: meeting.chat.unread,
       message: last == null || last.mine
           ? null
-          : (name: last.name, colour: last.colour, text: last.text.replaceAll('\n', ' ')),
+          : (name: last.name, colour: last.colour, text: summaryOf(last)),
       messages: meeting.chat.messages.length,
       problem: meeting.notice.value,
     );

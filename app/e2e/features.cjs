@@ -180,6 +180,64 @@ async function links(events) {
   ok('links start the app, there is only one Raza, and it knows the last meeting')
 }
 
+/** Files from the website, and pasted ones from the app. The chat is open. */
+async function files(events, website, write) {
+  const big = Buffer.alloc(6_000_000, 'Raza')
+  fs.writeFileSync('big.bin', big)
+  const from = Date.now()
+  await write(website, '', 'big.bin')
+  const arrived = await until('the file arrives', () => events().find((e) => e.event === 'file' && e.name === 'big.bin'))
+  assert.equal(arrived.size, big.length)
+  console.log(`files: 6 MB to the app took ${Date.now() - from} ms`)
+
+  powershell(`
+    $i = New-Object System.Drawing.Bitmap 800, 450
+    $g = [System.Drawing.Graphics]::FromImage($i); $g.Clear([System.Drawing.Color]::SteelBlue)
+    $g.DrawString('Pasted in the app', (New-Object System.Drawing.Font 'Arial', 48), [System.Drawing.Brushes]::White, 60, 180)
+    [System.Windows.Forms.Clipboard]::SetImage($i)`)
+  keys('^v')
+  await sleep(1500)
+  powershell(`
+    $l = New-Object System.Collections.Specialized.StringCollection; [void]$l.Add('${path.resolve('big.bin')}')
+    [System.Windows.Forms.Clipboard]::SetFileDropList($l)`)
+  keys('^v')
+  await sleep(1500)
+  picture('pasted')
+  keys('{ENTER}')
+  const shown = website.locator('.message:not(.mine) .picture-message img')
+  await shown.waitFor()
+  assert.equal(await shown.evaluate((i) => i.decode().then(() => i.naturalWidth)), 800)
+  const save = website.locator('.message:not(.mine)').getByRole('link', { name: 'Save big.bin' })
+  await save.waitFor()
+  const [download] = await Promise.all([website.waitForEvent('download'), save.click()])
+  assert(big.equals(fs.readFileSync(await download.path())), 'the file is damaged')
+  await sleep(1000)
+  picture('files')
+  ok('files and pictures go both ways')
+}
+
+/** Holds the space bar. This machine has no microphone, so only what the app tries can be seen. */
+async function holdSpace(events) {
+  const talk = () => events().filter((e) => e.event === 'talk').map((e) => e.on)
+  const space = (up) =>
+    powershell(`
+      Add-Type -Name K -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);'
+      [W.K]::keybd_event(0x20, 0x39, ${up ? 2 : 0}, [UIntPtr]::Zero)`)
+  space(false) // in the chat's text field
+  space(true)
+  await sleep(500)
+  assert.deepEqual(talk(), [])
+  keys('{BACKSPACE}{ESC}')
+  await sleep(500)
+  space(false)
+  await until('the microphone is asked for', () => talk().length === 1)
+  picture('talking')
+  space(true)
+  await until('it is let go', () => talk().length === 2)
+  assert.deepEqual(talk(), [true, false])
+  ok('holding Space talks, except while writing')
+}
+
 /** Mutes with the keyboard while another app is in front, and tells about people and messages. */
 async function shortcutAndSounds(events, bina, cem) {
   const sounds = () => events().filter((e) => e.event === 'play').map((e) => e.sound)
@@ -336,6 +394,17 @@ test(async () => {
       return page
     }),
   )
+  // From before the app joins.
+  const write = async (page, text, ...files) => {
+    if (!(await page.locator('.chat').isVisible())) await page.getByRole('button', { name: /^Chat/ }).click()
+    if (files.length) await page.locator('.chat input[type=file]').setInputFiles(files)
+    await page.getByLabel('Message', { exact: true }).fill(text)
+    await page.keyboard.press('Enter')
+  }
+  await bina.screenshot({ path: 'early.png' })
+  await write(bina, 'Before the app came', 'early.png')
+  await cem.getByRole('button', { name: /^Chat, 2 new/ }).waitFor()
+  await sleep(500)
   const { child, events } = await startApp(app, link, ['--camera'])
   try {
     if (fromStore) {
@@ -360,7 +429,10 @@ test(async () => {
     picture('camera')
     await bina.screenshot({ path: 'viewer-camera-website.png' })
 
-    await bina.getByRole('button', { name: 'Chat' }).click()
+    const early = await until('the earlier messages arrive', () => events().find((e) => e.event === 'history'))
+    assert.equal(early.messages, 2)
+    await until('the earlier picture arrives', () => events().find((e) => e.event === 'file' && e.name === 'early.png'))
+    ok('someone who joins later gets the earlier messages and pictures')
     await bina.getByLabel('Message', { exact: true }).fill('Hello from the website')
     await bina.keyboard.press('Enter')
     await until('the message arrives', () => events().find((e) => e.event === 'chat'))
@@ -371,8 +443,9 @@ test(async () => {
     keys('Hi from the app{ENTER}')
     await bina.locator('.message', { hasText: 'Hi from the app' }).waitFor()
     picture('chat')
-    keys('{ESC}')
     ok('chat works both ways')
+    await files(events, bina, write)
+    await holdSpace(events)
     click(middle - 248, buttons) // the arrow next to the microphone
     await sleep(1000)
     picture('devices')

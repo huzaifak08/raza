@@ -21,6 +21,15 @@ abstract final class Look {
   static const error = Color(0xffffb58c);
 }
 
+/// One for each person. Must stay the same as COLOURS in src/media.ts.
+const teamColours = ['#e5484d', '#0b8bd9', '#2b9a66', '#c2570c', '#8e4ec6'];
+
+/// Grey if it is not one of them.
+Color teamColour(String? given) {
+  final known = teamColours.contains(given) ? given! : '#6b7280';
+  return Color(0xff000000 | int.parse(known.substring(1), radix: 16));
+}
+
 OutlineInputBorder _border(Color colour) => OutlineInputBorder(
   borderRadius: BorderRadius.circular(11),
   borderSide: BorderSide(color: colour),

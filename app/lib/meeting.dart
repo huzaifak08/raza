@@ -5,21 +5,20 @@ import 'package:flutter/widgets.dart'
     show AppLifecycleState, ChangeNotifier, Color, ValueNotifier, WidgetsBinding;
 import 'package:flutter_webrtc/flutter_webrtc.dart'
     show DesktopCapturerSource, SourceType, desktopCapturer;
-import 'package:livekit_client/livekit_client.dart';
+import 'package:livekit_client/livekit_client.dart' hide ChatMessage;
 
 import 'alone.dart';
 import 'api.dart';
 import 'chat.dart';
+import 'chat_files.dart';
+import 'chat_sync.dart';
 import 'connection.dart';
 import 'cursors.dart';
 import 'pointing.dart';
 import 'screen_quality.dart';
+import 'theme.dart';
 import 'upload_speed.dart';
 import 'window.dart';
-
-/// Must stay the same as COLOURS in src/media.ts.
-const _colours = ['#e5484d', '#0b8bd9', '#2b9a66', '#c2570c', '#8e4ec6'];
-const _noColour = '#6b7280';
 
 /// At first WebRTC finds out how fast the connection is. Allowed more in the middle of that, it stays
 /// slow for a long time.
@@ -73,7 +72,8 @@ class Meeting extends ChangeNotifier {
   /// How far the server's clock is ahead of this computer's.
   Duration _ahead = Duration.zero;
 
-  late final Chat chat = Chat(send: _sendChat);
+  late final Chat chat = Chat(send: _sendChat, sendFile: _sendFile, fetch: (m) => _files.fetch(m));
+  late final ChatSync _files = ChatSync(_room, chat, onFile: _receive, log: log);
 
   /// A problem to show for a moment.
   final ValueNotifier<String?> notice = ValueNotifier(null);
@@ -127,6 +127,7 @@ class Meeting extends ChangeNotifier {
     this.link = link;
     final pass = await joinMeeting(link, choices.name);
     _listen();
+    _files; // listens from now on
     try {
       await _room.connect(pass.url, pass.token);
     } on Exception catch (error) {
@@ -147,6 +148,7 @@ class Meeting extends ChangeNotifier {
     unawaited(AppWindow.keepAwake(true));
     unawaited(_startDevices(choices));
     unawaited(_startShortcut());
+    unawaited(_files.askHistory());
   }
 
   Future<void> _startShortcut() async {
@@ -261,6 +263,20 @@ class Meeting extends ChangeNotifier {
     chat.add(from: me.identity, name: me.name, colour: colourOf(me), mine: true, text: text);
   }
 
+  void _sendFile(ChatFile file) {
+    final me = _me;
+    if (me == null) return;
+    chat.add(
+      from: me.identity,
+      name: me.name,
+      colour: colourOf(me),
+      mine: true,
+      text: '',
+      file: file,
+    );
+    _files.send(file);
+  }
+
   /// Tells the others where this person points on the shared screen.
   void point(Pointing pointing) {
     // Moves may be dropped on a bad connection because the next one replaces them.
@@ -275,6 +291,21 @@ class Meeting extends ChangeNotifier {
     );
   }
 
+  void _receive(RemoteParticipant from, {String text = '', ChatFile? file}) {
+    chat.add(
+      from: from.identity,
+      name: from.name,
+      colour: colourOf(from),
+      mine: false,
+      text: text,
+      file: file,
+    );
+    // Someone who is looking at the chat sees it.
+    final looking =
+        chat.open && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!looking) onSound?.call(CallSound.message);
+  }
+
   void _onData(DataReceivedEvent event) {
     final from = event.participant;
     if (from == null) return;
@@ -282,18 +313,9 @@ class Meeting extends ChangeNotifier {
       final text = readChat(event.data);
       if (text == null) return;
       log?.call({'event': 'chat', 'text': text});
-      chat.add(
-        from: from.identity,
-        name: from.name,
-        colour: colourOf(from),
-        mine: false,
-        text: text,
-      );
-      // Someone who is looking at the chat sees it.
-      final looking =
-          chat.open && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-      if (!looking) onSound?.call(CallSound.message);
+      _receive(from, text: text);
     }
+    if (event.topic == askTopic) unawaited(_files.answer(from.identity, event.data));
     if (event.topic != pointingTopic) return;
     final pointing = Pointing.read(event.data);
     if (pointing == null) return;
@@ -311,12 +333,10 @@ class Meeting extends ChangeNotifier {
     log({'event': 'probe', ...?(await _cursors.probe(from.identity))?.cast<String, Object?>()});
   }
 
-  static int _colourOf(Participant person) {
-    final given = person.attributes['colour'];
-    return int.parse((_colours.contains(given) ? given! : _noColour).substring(1), radix: 16);
-  }
+  static Color colourOf(Participant person) => teamColour(person.attributes['colour']);
 
-  static Color colourOf(Participant person) => Color(0xff000000 | _colourOf(person));
+  /// Without its opacity, as cursor_overlay.cpp takes it.
+  static int _colourOf(Participant person) => colourOf(person).toARGB32() & 0xffffff;
 
   /// Picks a colour nobody else has. If two people pick the same one, the higher identity moves.
   void _pickColour() {
@@ -327,9 +347,9 @@ class Meeting extends ChangeNotifier {
       (p) => p.attributes['colour'] == _colour && p.identity.compareTo(me.identity) < 0,
     );
     if (_colour == null || clash) {
-      _colour = _colours.firstWhere(
+      _colour = teamColours.firstWhere(
         (c) => others.every((p) => p.attributes['colour'] != c),
-        orElse: () => _colours.first,
+        orElse: () => teamColours.first,
       );
       unawaited(_set({'colour': _colour!}));
     }
@@ -467,6 +487,22 @@ class Meeting extends ChangeNotifier {
     _changed();
   }
 
+  /// Whether someone who is muted holds the space bar to talk.
+  bool get talking => _talking;
+  bool _talking = false;
+  Future<void> _turning = Future.value();
+
+  void talk(bool on) {
+    if (on == _talking || on && micOn) return;
+    _talking = on;
+    _changed();
+    // One after another, also if the key is only tapped.
+    _turning = _turning.then((_) async {
+      if (endedBecause == null && micOn != on) await toggleMic();
+      log?.call({'event': 'talk', 'on': on, 'mic': micOn});
+    });
+  }
+
   Future<void> toggleCamera() async {
     try {
       await _me?.setCameraEnabled(
@@ -533,6 +569,7 @@ class Meeting extends ChangeNotifier {
   }
 
   Future<void> close() async {
+    _files.close();
     _speedTimer?.cancel();
     await _pointings.close();
     await _events.dispose();

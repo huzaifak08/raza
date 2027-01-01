@@ -71,7 +71,7 @@ export function useSounds(room: Room, chat: Chat) {
   }, [room])
 
   const last = chat.messages.at(-1)
-  const id = last && !last.mine ? last.id : undefined
+  const id = last && !last.mine && !last.earlier ? last.id : undefined
   useEffect(() => {
     // Someone who is looking at the chat sees it.
     if (id !== undefined && (!latest.current.chatOpen || document.hidden)) play.current?.('message')
