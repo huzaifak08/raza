@@ -138,3 +138,56 @@ function sign_jwt(array $claims, string $secret): string
         . '.' . base64url(json_encode($claims, $flags));
     return $input . '.' . base64url(hash_hmac('sha256', $input, $secret, true));
 }
+
+/** Whether this is this server's own pass for the meeting, and has not run out. */
+function is_pass(string $pass, string $meeting, array $config): bool
+{
+    return preg_match('/^(\d{1,10})-[0-9a-f]{20}$/D', $pass, $found) === 1
+        && hash_equals(new_pass($meeting, (int) $found[1], $config), $pass)
+        && ((int) $found[1] === 0 || (int) $found[1] > time());
+}
+
+/** Lets someone in without asking, until that time, or always with 0. */
+function new_pass(string $meeting, int $until, array $config): string
+{
+    $signature = hash_hmac('sha256', "raza-pass:$meeting:$until", $config['livekit_api_secret']);
+    return $until . '-' . substr($signature, 0, 20);
+}
+
+/** @return array<string, mixed>|null the answer of LiveKit's server, or null if it gave none */
+function livekit(string $method, array $body, array $config): ?array
+{
+    if (!function_exists('curl_init')) {
+        return null;
+    }
+    $now = time();
+    $token = sign_jwt([
+        'iss' => text($config, 'livekit_api_key'),
+        'nbf' => $now - 60,
+        'exp' => $now + 60,
+        'video' => ['room' => $body['room'], 'roomAdmin' => true],
+    ], text($config, 'livekit_api_secret'));
+    $server = rtrim(preg_replace('/^ws/', 'http', text($config, 'livekit_url')), '/');
+    $request = curl_init("$server/twirp/livekit.RoomService/$method");
+    curl_setopt_array($request, [
+        CURLOPT_POSTFIELDS => json_encode($body),
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', "Authorization: Bearer $token"],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 4,
+        CURLOPT_TIMEOUT => 6,
+    ]);
+    $answer = curl_exec($request);
+    $status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+    $data = is_string($answer) ? json_decode($answer, true) : null;
+    if ($status === 404 && is_array($data) && ($data['code'] ?? '') === 'not_found') {
+        return []; // nobody has been in this meeting lately
+    }
+    return $status === 200 && is_array($data) ? $data : null;
+}
+
+/** @return list<array<string, mixed>>|null the people in the meeting, or null if that is unknown */
+function people(string $meeting, array $config): ?array
+{
+    $found = livekit('ListParticipants', ['room' => $meeting], $config);
+    return $found === null ? null : array_values(array_filter($found['participants'] ?? [], 'is_array'));
+}
