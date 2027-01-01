@@ -5,12 +5,11 @@ import 'package:livekit_client/livekit_client.dart' hide ChatMessage;
 
 import 'chat.dart';
 import 'chat_files.dart';
+import 'file_dialogs.dart' show newFileId;
+import 'file_stream.dart';
 
 /// How long to wait for an answer before asking the next person.
 const _answerWithin = Duration(seconds: 4);
-
-/// Small enough to show how far it is.
-const _piece = 120000;
 
 /// Sends and gets the chat's files, and the messages from before this person joined. They go
 /// straight to the people in the call. The same as in src/useChat.ts.
@@ -53,31 +52,22 @@ class ChatSync {
   void _queue(ChatFile file, {String? to}) {
     _sending = _sending.then((_) async {
       final bytes = file.bytes;
-      final me = _me;
       if (bytes == null || _closed) return;
       try {
-        if (me == null || _room.connectionState != ConnectionState.connected) {
+        if (_room.connectionState != ConnectionState.connected) {
           throw StateError('not connected');
         }
-        final writer = await me.streamBytes(
-          StreamBytesOptions(
-            topic: fileTopic,
-            name: file.name,
-            mimeType: file.type,
-            attributes: {'id': file.id},
-            totalSize: bytes.length,
-            destinationIdentities: [?to],
-          ),
+        await sendFileStream(
+          _room,
+          bytes,
+          id: newFileId(),
+          topic: fileTopic,
+          name: file.name,
+          type: file.type,
+          attributes: {'id': file.id},
+          to: to,
+          onProgress: (progress) => to == null ? _progress(file, progress) : null,
         );
-        try {
-          for (var at = 0; at < bytes.length; at += _piece) {
-            final end = at + _piece < bytes.length ? at + _piece : bytes.length;
-            await writer.write(Uint8List.sublistView(bytes, at, end));
-            if (to == null) _progress(file, end / bytes.length);
-          }
-        } finally {
-          await writer.close();
-        }
         log?.call({'event': 'file-sent', 'name': file.name, 'size': bytes.length});
         if (to == null) file.state = FileState.ready;
       } catch (error) {
