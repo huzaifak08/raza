@@ -533,6 +533,7 @@ test(async () => {
     await links(events)
   } catch (error) {
     console.log('app log:', JSON.stringify(events().slice(-15)))
+    console.log('website:', await bina.locator('.chat').innerText({ timeout: 1000 }).catch(() => 'no chat'))
     picture('failed')
     throw error
   } finally {
