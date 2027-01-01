@@ -79,9 +79,17 @@ abstract final class AppWindow {
 
   /// Pictures and files that were copied in another app. Empty if there is text, because that is pasted
   /// already.
-  static Future<List<PickedFile>> clipboardFiles() async {
+  static Future<List<PickedFile>> clipboardFiles({
+    void Function(Map<String, Object?> event)? log,
+  }) async {
     try {
       final found = await _channel.invokeMapMethod<String, Object?>('clipboardFiles') ?? const {};
+      log?.call({
+        'event': 'clipboard',
+        'png': (found['png'] as Uint8List?)?.length,
+        'paths': (found['paths'] as List?)?.length,
+        'error': found['error'],
+      });
       if (found['png'] case final Uint8List png when png.isNotEmpty) {
         return [(name: 'Picture.png', bytes: png, size: png.length)];
       }

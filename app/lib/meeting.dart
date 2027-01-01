@@ -72,7 +72,12 @@ class Meeting extends ChangeNotifier {
   /// How far the server's clock is ahead of this computer's.
   Duration _ahead = Duration.zero;
 
-  late final Chat chat = Chat(send: _sendChat, sendFile: _sendFile, fetch: (m) => _files.fetch(m));
+  late final Chat chat = Chat(
+    send: _sendChat,
+    sendFile: _sendFile,
+    fetch: (m) => _files.fetch(m),
+    log: log,
+  );
   late final ChatSync _files = ChatSync(_room, chat, onFile: _receive, log: log);
 
   /// A problem to show for a moment.

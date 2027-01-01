@@ -44,7 +44,9 @@ String? readChat(List<int> data) {
 /// Messages and files go straight to the people in the call. No server stores them: people who join
 /// later get them from the others, and they are gone when everyone has left.
 class Chat extends ChangeNotifier {
-  Chat({required this._send, required this._sendFile, required this.fetch});
+  Chat({required this._send, required this._sendFile, required this.fetch, this.log});
+
+  final void Function(Map<String, Object?> event)? log;
 
   final Future<void> Function(String text) _send;
   final void Function(ChatFile file) _sendFile;
@@ -295,8 +297,12 @@ class _ChatPanelState extends State<ChatPanel> {
 
   /// Pictures and files. The text field takes text by itself.
   Future<void> _paste() async {
-    final found = await AppWindow.clipboardFiles();
-    if (found.isNotEmpty && mounted) _chat.choose(found);
+    try {
+      final found = await AppWindow.clipboardFiles(log: _chat.log);
+      if (found.isNotEmpty && mounted) _chat.choose(found);
+    } catch (error) {
+      _chat.log?.call({'event': 'clipboard', 'error': '$error'});
+    }
   }
 
   Future<void> _pick() async {

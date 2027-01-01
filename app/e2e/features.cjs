@@ -214,6 +214,7 @@ async function files(events, website, write) {
   paste()
   await sleep(1500)
   picture('pasted')
+  console.log('clipboard:', JSON.stringify(events().filter((e) => e.event === 'clipboard')))
   keys('{ENTER}')
   const shown = website.locator('.message:not(.mine) .picture-message button img')
   await shown.waitFor()

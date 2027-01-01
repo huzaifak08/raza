@@ -420,6 +420,31 @@ void main() {
     chat.dispose();
   });
 
+  testWidgets('pastes pictures from the clipboard', (tester) async {
+    const channel = MethodChannel('raza/window');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'clipboardFiles' ? {'png': Uint8List(5)} : null,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final chat = Chat(send: (_) async {}, sendFile: (_) {}, fetch: (_) {})..open = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: razaTheme,
+        home: Scaffold(body: ChatPanel(chat: chat)),
+      ),
+    );
+    await tester.showKeyboard(find.byType(TextField));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(chat.files.single.name, 'Picture.png');
+    await tester.pumpWidget(const SizedBox());
+    chat.dispose();
+  });
+
   testWidgets('asks someone who is alone, and leaves by itself 30 seconds later', (tester) async {
     final left = <bool>[];
     final alone = Alone(({required byItself}) async => left.add(byItself));

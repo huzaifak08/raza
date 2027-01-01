@@ -58,8 +58,14 @@ Bytes ToPng(HBITMAP picture) {
 
 flutter::EncodableMap ReadClipboardFiles(HWND window) {
   flutter::EncodableMap found;
-  if (!::OpenClipboard(window)) {
-    return found;
+  // Another app, such as a clipboard manager, may be reading it right now.
+  for (int tries = 1; !::OpenClipboard(window); tries++) {
+    if (tries == 10) {
+      found[flutter::EncodableValue("error")] =
+          flutter::EncodableValue(static_cast<int32_t>(::GetLastError()));
+      return found;
+    }
+    ::Sleep(20);
   }
   if (auto drop = static_cast<HDROP>(::GetClipboardData(CF_HDROP))) {
     flutter::EncodableList paths;
