@@ -11,31 +11,15 @@ import {
   mdiMicrophoneOutline,
   mdiVideoOffOutline,
   mdiVideoOutline,
+  mdiVolumeHigh,
 } from '@mdi/js'
 import { errorText } from './api.ts'
+import { canChooseSpeaker, loadChoices, saveChoices, type Choices } from './choices.ts'
 import ExtensionDialog from './ExtensionDialog.tsx'
 import { Icon, IconButton } from './IconButton.tsx'
 import { deviceErrorText, mirrorClass } from './media.ts'
 import OpenInApp from './OpenInApp.tsx'
 import Page from './Page.tsx'
-
-export type Choices = {
-  name: string
-  camera: boolean
-  mic: boolean
-  cameraId: string
-  micId: string
-}
-
-function loadChoices(): Choices {
-  const fallback = { name: '', camera: false, mic: true, cameraId: '', micId: '' }
-  try {
-    // The camera always starts off, whatever was chosen last time.
-    return { ...fallback, ...JSON.parse(localStorage.getItem('raza-choices') ?? '{}'), camera: false }
-  } catch {
-    return fallback
-  }
-}
 
 export default function PreJoin({ meeting, onJoin }: {
   meeting: string
@@ -105,8 +89,10 @@ export default function PreJoin({ meeting, onJoin }: {
     setBusy(true)
     setError('')
     try {
-      localStorage.setItem('raza-choices', JSON.stringify(choices))
-      await onJoin({ ...choices, name: choices.name.trim() })
+      saveChoices(choices)
+      // A speaker that is not plugged in now would only fail.
+      const speakerId = speakers.some((d) => d.deviceId === choices.speakerId) ? choices.speakerId : ''
+      await onJoin({ ...choices, name: choices.name.trim(), speakerId })
     } catch (e) {
       setError(errorText(e))
       setBusy(false)
@@ -114,6 +100,7 @@ export default function PreJoin({ meeting, onJoin }: {
   }
 
   const list = (kind: MediaDeviceKind) => devices.filter((d) => d.kind === kind && d.deviceId)
+  const speakers = canChooseSpeaker ? list('audiooutput') : []
 
   return (
     <Page corner={<OpenInApp meeting={meeting} />}>
@@ -164,6 +151,17 @@ export default function PreJoin({ meeting, onJoin }: {
                 change({ micId: id })
               }}
             />
+            {speakers.length > 0 && (
+              <>
+                <Icon path={mdiVolumeHigh} />
+                <DeviceSelect
+                  label="Speaker to use"
+                  devices={speakers}
+                  value={choices.speakerId}
+                  onChange={(id) => change({ speakerId: id })}
+                />
+              </>
+            )}
             <Icon path={mdiVideoOutline} />
             <DeviceSelect
               label="Camera to use"

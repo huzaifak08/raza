@@ -31,6 +31,14 @@ export function useSounds(room: Room, chat: Chat) {
     const wake = () => void (audio.state !== 'running' && audio.resume().catch(() => {}))
     wake()
     document.addEventListener('click', wake)
+    // On the same speaker as the call. Not every browser can do this.
+    const setSpeaker = (kind: MediaDeviceKind, id = '') => {
+      if (kind !== 'audiooutput' || !('setSinkId' in audio)) return
+      const setSinkId = audio.setSinkId as (id: string) => Promise<void>
+      setSinkId.call(audio, id === 'default' ? '' : id).catch(() => {})
+    }
+    setSpeaker('audiooutput', room.getActiveDevice('audiooutput'))
+    room.on(RoomEvent.ActiveDeviceChanged, setSpeaker)
     const loaded = Object.fromEntries(
       Object.entries(FILES).map(([name, url]) => [
         name,
@@ -64,6 +72,7 @@ export function useSounds(room: Room, chat: Chat) {
     return () => {
       room.off(RoomEvent.ParticipantConnected, joined)
       room.off(RoomEvent.ParticipantDisconnected, left)
+      room.off(RoomEvent.ActiveDeviceChanged, setSpeaker)
       document.removeEventListener('click', wake)
       play.current = undefined
       void audio.close()

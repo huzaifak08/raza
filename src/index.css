@@ -86,12 +86,15 @@ button.round.leave { width: 4.5rem; background: #dc362e; }
   z-index: 3;
   width: max-content;
   max-width: min(20rem, 80vw);
+  max-height: calc(100dvh - 8rem);
+  overflow-y: auto;
   padding: 0.5rem;
   border: 1px solid var(--line);
   border-radius: 1rem;
   background: var(--panel);
   box-shadow: 0 8px 32px #0009;
 }
+.device-list h3 { margin: 0; padding: 0.5rem 0.6rem 0.25rem; color: var(--soft); font-size: 0.8rem; font-weight: 600; }
 .device-list p { padding: 0.5rem; color: var(--soft); font-size: 0.9rem; }
 .device-list button {
   display: flex;

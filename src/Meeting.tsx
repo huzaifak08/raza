@@ -9,7 +9,8 @@ import { errorText, joinMeeting } from './api.ts'
 import Call from './Call.tsx'
 import { followMeeting } from './followMeeting.ts'
 import Page from './Page.tsx'
-import PreJoin, { type Choices } from './PreJoin.tsx'
+import type { Choices } from './choices.ts'
+import PreJoin from './PreJoin.tsx'
 import { sendNotice } from './useToolbar.ts'
 
 type Phase =
@@ -34,6 +35,7 @@ export default function Meeting({ id }: { id: string }) {
       dynacast: true,
       videoCaptureDefaults: { deviceId: choices.cameraId || undefined },
       audioCaptureDefaults: { deviceId: choices.micId || undefined },
+      audioOutput: choices.speakerId ? { deviceId: choices.speakerId } : undefined,
     })
     try {
       await room.connect(url, token)
