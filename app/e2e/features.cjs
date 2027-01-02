@@ -473,7 +473,14 @@ test(async () => {
     ok('someone who joins later gets the earlier messages and pictures')
     await bina.getByLabel('Message', { exact: true }).fill('Hello from the website')
     await bina.keyboard.press('Enter')
-    await until('the message arrives', () => events().find((e) => e.event === 'chat'))
+    await until('the message arrives', () => events().find((e) => e.event === 'chat')).catch(async (error) => {
+      // Rarely it does not (January 2027). Is one message lost, or does nothing arrive any more?
+      await write(bina, 'A second one')
+      await write(cem, 'One from Cem')
+      await sleep(3000)
+      console.log('later:', JSON.stringify(events().filter((e) => e.event === 'chat')))
+      throw error
+    })
     let at = place()
     const [middle, buttons] = [(at.left + at.right) / 2, at.bottom - 56]
     click(middle + 186, buttons) // the chat button
