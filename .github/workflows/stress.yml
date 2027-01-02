@@ -1,11 +1,13 @@
 name: Stress test
 
-# Joins again and again with the released app and a newer one. Started by hand or by changing it.
+# Joins again and again with the released app and the one from a run of windows.yml. In January 2027,
+# in about 1 of 350 joins, no message reached the app any more, in both versions. Started by hand.
 on:
-  push:
-    branches: [main-r4ddk2]
-    paths: ['.github/workflows/stress.yml', 'app/e2e/stress.cjs']
   workflow_dispatch:
+    inputs:
+      run:
+        description: Run of windows.yml with the newer app
+        required: true
 
 permissions:
   contents: read
@@ -40,11 +42,12 @@ jobs:
       - name: Prepare
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
         run: |
           if [ "${{ matrix.version }}" = old ]; then
-            gh release download v1.0.84 --pattern raza-setup.exe --dir setup
+            gh release download --pattern raza-setup.exe --dir setup
           else
-            gh run download 53246059309 --name raza-setup --dir setup
+            gh run download "$RUN" --name raza-setup --dir setup
           fi
           # Not -Wait, which also waits for Raza, because the installer opens it.
           powershell -c "(Start-Process setup/raza-setup.exe -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES').WaitForExit(120000)"
