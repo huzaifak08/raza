@@ -46,8 +46,10 @@ jobs:
           else
             gh run download 53246059309 --name raza-setup --dir setup
           fi
-          powershell -c "Start-Process setup/raza-setup.exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES'"
-          ls "$LOCALAPPDATA/Programs/Raza"
+          # Not -Wait, which also waits for Raza, because the installer opens it.
+          powershell -c "(Start-Process setup/raza-setup.exe -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES').WaitForExit(120000)"
+          sleep 5
+          ls "$LOCALAPPDATA/Programs/Raza/raza.exe"
           powershell -c "Stop-Process -Name raza -ErrorAction SilentlyContinue; exit 0"
           curl -fsSL -o livekit.zip "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_windows_amd64.zip"
           echo "$LIVEKIT_SHA256  livekit.zip" | sha256sum -c
