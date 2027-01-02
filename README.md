@@ -134,3 +134,10 @@ Any web host with PHP 8 is enough. There is no database.
 - [React](https://react.dev) and [Vite](https://vite.dev) for the website
 - [Flutter](https://flutter.dev) for the Windows app
 - PHP for the server part
+
+## License
+
+Copyright (C) 2026–2027 [huzaifak08](https://github.com/huzaifak08)
+
+Raza is released under the [GPL-3.0 License](LICENSE). The font [Inter](https://rsms.me/inter) in `app/fonts` has its
+[own license](app/fonts/OFL.txt).
