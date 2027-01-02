@@ -392,32 +392,6 @@ dialog p { overflow-wrap: anywhere; }
   transform: translateX(-50%);
 }
 
-/* People who want to join. */
-.door {
-  position: fixed;
-  top: 1rem;
-  left: 50%;
-  z-index: 3;
-  display: grid;
-  gap: 0.5rem;
-  width: max-content;
-  max-width: calc(100vw - 1.5rem);
-  transform: translateX(-50%);
-}
-.door > div {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 0.6rem 0.6rem 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: 2rem;
-  background: var(--panel);
-  box-shadow: 0 8px 32px #0009;
-}
-.door span { flex: 1; min-width: 0; max-width: 22rem; margin-right: 0.5rem; overflow-wrap: anywhere; }
-.door button { padding: 0.55rem 1.1rem; white-space: nowrap; }
-.pip .door { top: 0.5rem; font-size: 0.85rem; }
-
 .muted-mark {
   position: absolute;
   top: 0.5rem;
@@ -549,12 +523,21 @@ dialog p { overflow-wrap: anywhere; }
   font-weight: 700;
   line-height: 1.25rem;
 }
-.peek {
+/* New messages and people who want to join, for a moment. */
+.peeks {
   position: fixed;
   right: 0.75rem;
   bottom: 6rem;
   z-index: 2;
-  max-width: min(20rem, calc(100vw - 1.5rem));
+  display: grid;
+  justify-items: end;
+  gap: 0.5rem;
+  max-width: min(22rem, calc(100vw - 1.5rem));
+}
+/* Beside an open panel, not over it. */
+.call:has(.chat) .peeks { right: 21.5rem; }
+.peek {
+  max-width: 100%;
   padding: 0.75rem 1rem;
   border: 1px solid var(--line);
   border-radius: 1rem;
@@ -568,7 +551,28 @@ dialog p { overflow-wrap: anywhere; }
 /* The person's own colour, a little lighter so it is easy to read on the dark background. */
 .peek b { margin-right: 0.25rem; color: color-mix(in srgb, var(--name) 75%, #fff); }
 @media (hover: hover) { button.peek:hover:not(:disabled) { background: var(--button); } }
-.pip .peek { bottom: 0.5rem; right: 0.5rem; padding: 0.5rem 0.75rem; }
+.peek.knock { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.4rem 0.4rem 1rem; }
+.knock button { padding: 0.55rem 1.1rem; font-size: inherit; }
+.knock button:first-child { min-width: 0; padding: 0.35rem 0; overflow: hidden; text-overflow: ellipsis; background: none; }
+.pip .peeks { bottom: 0.5rem; right: 0.5rem; }
+.pip .peek:not(.knock) { padding: 0.5rem 0.75rem; }
+
+/* People. The panel itself looks like the chat. */
+.people:focus { outline: none; }
+.people .add { display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+.people .add .icon { width: 1.25rem; height: 1.25rem; }
+.people .lists { flex: 1; min-height: 0; overflow-y: auto; }
+.people h3 { margin: 0.5rem 0 0.25rem; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+.people section + section { margin-top: 1rem; }
+.people ul { margin: 0; padding: 0; list-style: none; }
+.people li { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.people li i { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; }
+.people .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.people .waiting button { padding: 0.45rem 0.9rem; font-size: 0.9rem; }
+.people .connection { position: static; }
+.people .mic { display: grid; }
+.people .mic .icon { width: 1.2rem; height: 1.2rem; }
+.people .mic.muted { color: var(--muted); }
 
 /* Shared screen. .picture is the largest box of the picture's shape that fits in .stage. */
 .stage {
@@ -667,8 +671,10 @@ dialog p { overflow-wrap: anywhere; }
     border: 0;
     border-radius: 0;
   }
-  /* The link is in the Add people box too. */
-  .controls .copy-link { display: none; }
+  /* The link is in the Add people box too, and that is in the People panel. */
+  .controls :is(.copy-link, .add-people) { display: none; }
+  /* The panel covers everything here. */
+  .call:has(.chat) .peeks { top: calc(4rem + env(safe-area-inset-top)); right: 0.75rem; bottom: auto; z-index: 5; }
 }
 @media (max-width: 700px) {
   .card.wide { grid-template-columns: minmax(0, 1fr); }

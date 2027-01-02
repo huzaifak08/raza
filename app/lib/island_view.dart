@@ -27,6 +27,7 @@ typedef IslandStatus = ({
   bool busy,
   bool reconnecting,
   int unread,
+  int waiting, // to be let in
   ({String name, Color colour, String text})? message, // the last one, if it is someone else's
   int messages,
   String? problem,
@@ -63,8 +64,16 @@ String? newsBetween(IslandStatus before, IslandStatus now) {
 }
 
 /// Changes whenever the small island looks different.
-String smallText(IslandStatus s) =>
-    [s.time, s.people.length, s.presenter, s.presenting, s.mic, s.reconnecting, s.unread].join(' ');
+String smallText(IslandStatus s) => [
+  s.time,
+  s.people.length,
+  s.presenter,
+  s.presenting,
+  s.mic,
+  s.reconnecting,
+  s.unread,
+  s.waiting,
+].join(' ');
 
 const _red = Color(0xffff6b6b);
 const _green = Color(0xff4cd787);
@@ -170,6 +179,11 @@ class IslandSmall extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          if (status.waiting > 0)
+            Text(
+              '${status.waiting} waiting',
+              style: const TextStyle(fontSize: 13, color: Look.accentLight),
             ),
           if (status.unread > 0) _Unread(status.unread),
         ],
@@ -301,9 +315,10 @@ class IslandAlone extends StatelessWidget {
 
 /// Everything, while the mouse is on it.
 class IslandOpen extends StatelessWidget {
-  const IslandOpen({super.key, required this.status, required this.askToLeave});
+  const IslandOpen({super.key, required this.status, required this.askToLeave, this.waiting});
   final IslandStatus status;
   final bool askToLeave;
+  final String? waiting; // who wants to join
 
   @override
   Widget build(BuildContext context) => Container(
@@ -340,8 +355,18 @@ class IslandOpen extends StatelessWidget {
         _presenting(),
         if (status.message != null) _message(),
         _buttons(),
+        if (waiting case final name?) _door(name),
       ],
     ),
+  );
+
+  Widget _door(String name) => Row(
+    spacing: 8,
+    children: [
+      Expanded(child: Text('$name is waiting', maxLines: 2, overflow: TextOverflow.ellipsis)),
+      _wideButton('decline', 'Decline', Look.button, Look.text),
+      _wideButton('let-in', 'Let in', Look.accent, Look.onAccent),
+    ],
   );
 
   Widget _person(IslandPerson p) {

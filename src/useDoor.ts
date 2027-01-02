@@ -9,12 +9,25 @@ const GONE_AFTER = 8000
 /** A question that was on its way when someone answered. */
 const ANSWERED_FOR = 5000
 
+/** A little longer than a new message, because it has a button. */
+const KNOCK_LASTS = 10_000
+
 export type Asking = { id: string; name: string; seen: number }
+export type Door = ReturnType<typeof useDoor>
 
 /** The people who want to join. Anyone in the call can let them in. */
 export function useDoor(room: Room, meeting: string, onError: (message: string) => void) {
   const [asking, setAsking] = useState<Asking[]>([])
   const [answered] = useState(() => new Map<string, number>())
+  const [peek, setPeek] = useState('')
+
+  // Like a new message: it shows for a moment. The person stays in the People panel.
+  useNewcomers(asking, ({ id }) => setPeek(id))
+  useEffect(() => {
+    if (!peek) return
+    const timer = setTimeout(() => setPeek(''), KNOCK_LASTS)
+    return () => clearTimeout(timer)
+  }, [peek])
 
   const remove = (id: string) => {
     answered.set(id, Date.now())
@@ -54,7 +67,7 @@ export function useDoor(room: Room, meeting: string, onError: (message: string) 
       onError('Could not answer. Please try again.')
     }
   }
-  return { asking, answer }
+  return { asking, answer, peek: asking.find((p) => p.id === peek), hidePeek: () => setPeek('') }
 }
 
 function read(data: Uint8Array): { id?: string; name: string; done: boolean } {
@@ -67,10 +80,10 @@ function read(data: Uint8Array): { id?: string; name: string; done: boolean } {
 }
 
 /** Does something once for each person who comes to the door. */
-export function useNewcomers(asking: Asking[], onNew: (name: string) => void) {
+export function useNewcomers(asking: Asking[], onNew: (person: Asking) => void) {
   const known = useRef<string[]>([])
   useEffect(() => {
-    for (const { id, name } of asking) if (!known.current.includes(id)) onNew(name)
+    for (const person of asking) if (!known.current.includes(person.id)) onNew(person)
     known.current = asking.map((p) => p.id)
   })
 }

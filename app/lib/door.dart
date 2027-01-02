@@ -15,6 +15,9 @@ const _goneAfter = Duration(seconds: 8);
 /// A question that was on its way when someone answered.
 const _answeredFor = Duration(seconds: 5);
 
+/// How long it shows that someone came. A little longer than a new message, because it has a button.
+const _knockLasts = Duration(seconds: 10);
+
 typedef Asking = ({String id, String name});
 
 /// The people who want to join. Anyone in the call can let them in.
@@ -27,10 +30,25 @@ class Door extends ChangeNotifier {
   final Map<String, ({String name, Timer gone})> _asking = {};
   final Map<String, DateTime> _answered = {};
   bool _closed = false;
+  String? _knock;
+  Timer? _knockTimer;
 
   List<Asking> get asking => [
     for (final MapEntry(:key, :value) in _asking.entries) (id: key, name: value.name),
   ];
+
+  /// Who just came, for a moment. After that, the person is only in the People panel.
+  Asking? get knock {
+    final person = _asking[_knock];
+    return person == null ? null : (id: _knock!, name: person.name);
+  }
+
+  void hideKnock() {
+    _knockTimer?.cancel();
+    if (_knock == null) return;
+    _knock = null;
+    notifyListeners();
+  }
 
   void receive(List<int> data) {
     final Object? message;
@@ -56,6 +74,9 @@ class Door extends ChangeNotifier {
       }),
     );
     if (before != null) return;
+    _knock = id;
+    _knockTimer?.cancel();
+    _knockTimer = Timer(_knockLasts, hideKnock);
     onNew(_asking[id]!.name);
     notifyListeners();
   }
@@ -80,6 +101,7 @@ class Door extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
+    _knockTimer?.cancel();
     for (final person in _asking.values) {
       person.gone.cancel();
     }
@@ -87,56 +109,49 @@ class Door extends ChangeNotifier {
   }
 }
 
-/// Over the call, for each person who wants to join.
-class DoorView extends StatelessWidget {
-  const DoorView(this.door, {super.key});
+/// Shows for a moment that someone wants to join, like a new message (ChatPeek).
+class DoorKnock extends StatelessWidget {
+  const DoorKnock({super.key, required this.door, required this.onOpen});
   final Door door;
+  final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: door,
-    builder: (context, _) => Column(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 8,
-      children: [
-        for (final person in door.asking)
-          Container(
-            key: ValueKey(person.id),
-            constraints: const BoxConstraints(maxWidth: 560),
-            padding: const EdgeInsets.fromLTRB(20, 10, 10, 10),
-            decoration: BoxDecoration(
-              color: Look.panel,
-              borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: Look.line),
-              boxShadow: const [
-                BoxShadow(color: Color(0x99000000), blurRadius: 32, offset: Offset(0, 8)),
-              ],
-            ),
+  Widget build(BuildContext context) {
+    final person = door.knock;
+    if (person == null) return const SizedBox.shrink();
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 352),
+      child: Material(
+        color: Look.panel,
+        elevation: 8,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Look.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              spacing: 8,
+              spacing: 12,
               children: [
                 Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(
-                            text: person.name,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          const TextSpan(text: ' wants to join'),
-                        ],
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: person.name,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const TextSpan(text: ' wants to join'),
+                      ],
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14.4),
                   ),
-                ),
-                TextButton(
-                  onPressed: () => door.decide(person.id, ok: false),
-                  child: const Text('Decline'),
                 ),
                 FilledButton(
                   onPressed: () => door.decide(person.id, ok: true),
@@ -145,7 +160,37 @@ class DoorView extends StatelessWidget {
               ],
             ),
           ),
-      ],
-    ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Everyone who waits, in the People panel.
+class WaitingList extends StatelessWidget {
+  const WaitingList(this.door, {super.key});
+  final Door door;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    spacing: 8,
+    children: [
+      for (final person in door.asking)
+        Row(
+          key: ValueKey(person.id),
+          spacing: 8,
+          children: [
+            Expanded(child: Text(person.name, maxLines: 2, overflow: TextOverflow.ellipsis)),
+            TextButton(
+              onPressed: () => door.decide(person.id, ok: false),
+              child: const Text('Decline'),
+            ),
+            FilledButton(
+              onPressed: () => door.decide(person.id, ok: true),
+              child: const Text('Let in'),
+            ),
+          ],
+        ),
+    ],
   );
 }

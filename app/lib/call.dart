@@ -13,6 +13,7 @@ import 'connection.dart';
 import 'door.dart';
 import 'invite.dart';
 import 'meeting.dart';
+import 'people.dart';
 import 'settings.dart';
 import 'shared_screen.dart';
 import 'theme.dart';
@@ -35,6 +36,7 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
   bool _copied = false;
   Timer? _noticeTimer;
   bool _minimized = false;
+  bool _peopleOpen = false;
   bool _asking = false; // whether this person, who is alone, wants to stay
 
   Meeting get _meeting => widget.meeting;
@@ -45,6 +47,7 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
     super.initState();
     _meeting.addListener(_onChange);
     _meeting.notice.addListener(_onNotice);
+    _chat.addListener(_onChat);
     _meeting.alone.addListener(_onAlone);
     HardwareKeyboard.instance.addHandler(_onKey);
     FocusManager.instance.addEarlyKeyEventHandler(_onSpace);
@@ -56,6 +59,7 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
   void dispose() {
     _meeting.removeListener(_onChange);
     _meeting.notice.removeListener(_onNotice);
+    _chat.removeListener(_onChat);
     _meeting.alone.removeListener(_onAlone);
     HardwareKeyboard.instance.removeHandler(_onKey);
     FocusManager.instance.removeEarlyKeyEventHandler(_onSpace);
@@ -86,6 +90,19 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
 
   void _onChange() {
     if (_full && !_watching) _setFull(false);
+  }
+
+  /// Only one panel at a time.
+  void _onChat() {
+    if (_chat.open && _peopleOpen) setState(() => _peopleOpen = false);
+  }
+
+  void _setPeople(bool open) {
+    if (open) {
+      _chat.open = false;
+      _meeting.door.hideKnock();
+    }
+    setState(() => _peopleOpen = open);
   }
 
   void _onAlone() {
@@ -119,6 +136,8 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       if (_chat.open) {
         _chat.open = false;
+      } else if (_peopleOpen) {
+        _setPeople(false);
       } else if (_full) {
         _setFull(false);
       } else {
@@ -248,7 +267,7 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: ListenableBuilder(
-      listenable: Listenable.merge([_meeting, _chat]),
+      listenable: Listenable.merge([_meeting, _chat, _meeting.door]),
       builder: (context, _) {
         final presenter = _meeting.presenter;
         final people = _meeting.people;
@@ -302,17 +321,20 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
                 ],
               ),
               Positioned(
-                right: 12,
+                // Beside an open panel, not over it.
+                right: _chat.open || _peopleOpen ? 344 : 12,
                 bottom: _full ? 72 : 96,
-                child: ChatPeek(chat: _chat),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  spacing: 8,
+                  children: [
+                    if (!_peopleOpen)
+                      DoorKnock(door: _meeting.door, onOpen: () => _setPeople(true)),
+                    ChatPeek(chat: _chat),
+                  ],
+                ),
               ),
               Positioned(left: 24, right: 24, bottom: 96, child: _Notice(_meeting.notice)),
-              Positioned(
-                left: 24,
-                right: 24,
-                top: 16,
-                child: Center(child: DoorView(_meeting.door)),
-              ),
               if (_meeting.talking)
                 const Positioned(left: 24, right: 24, bottom: 100, child: _Talking()),
             ],
@@ -328,8 +350,8 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
         for (final p in people)
           _Tile(person: p, me: _meeting.isMe(p), sharing: p == presenter, showCamera: !_minimized),
       ];
-      // With the chat open there is sometimes not enough room for the faces as well.
-      final showTiles = !_full && !(_chat.open && constraints.maxWidth < 1000);
+      // With a panel open there is sometimes not enough room for the faces as well.
+      final showTiles = !_full && !((_chat.open || _peopleOpen) && constraints.maxWidth < 1000);
       return Row(
         spacing: _full ? 0 : 12,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -349,6 +371,8 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
               ),
           ],
           if (_chat.open) ChatPanel(chat: _chat),
+          if (_peopleOpen)
+            PeoplePanel(meeting: _meeting, onAdd: _invite, onClose: () => _setPeople(false)),
         ],
       );
     },
@@ -402,7 +426,11 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
                 child: Row(
                   spacing: 8,
                   children: [
-                    if (_full) ...[_mic(44), _chatButton(44)],
+                    if (_full) ...[
+                      _mic(44),
+                      if (_peopleOpen || _meeting.door.asking.isNotEmpty) _peopleButton(44),
+                      _chatButton(44),
+                    ],
                     _StageButton(
                       child: RoundButton(
                         icon: _full ? Icons.fullscreen_exit : Icons.fullscreen,
@@ -443,6 +471,16 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
     height: width == 56 ? 48 : width,
     badge: _chat.unread,
     onPressed: () => _chat.open = !_chat.open,
+  );
+
+  Widget _peopleButton(double width) => RoundButton(
+    icon: Icons.people_alt_outlined,
+    label: 'People',
+    style: _peopleOpen ? RoundStyle.active : RoundStyle.normal,
+    width: width,
+    height: width == 56 ? 48 : width,
+    badge: _meeting.door.asking.length,
+    onPressed: () => _setPeople(!_peopleOpen),
   );
 
   Widget _bottom(Participant? presenter) {
@@ -537,11 +575,14 @@ class _CallViewState extends State<CallView> with WidgetsBindingObserver {
                     onPressed: _meeting.busy || presenter != null ? null : () => _try(_share),
                   ),
                 RoundButton(icon: Icons.person_add_alt, label: 'Add people', onPressed: _invite),
-                RoundButton(
-                  icon: _copied ? Icons.check : Icons.link,
-                  label: _copied ? 'Copied' : 'Copy link',
-                  onPressed: _copyLink,
-                ),
+                // The link is in the Add people box too.
+                if (MediaQuery.sizeOf(context).width >= 860)
+                  RoundButton(
+                    icon: _copied ? Icons.check : Icons.link,
+                    label: _copied ? 'Copied' : 'Copy link',
+                    onPressed: _copyLink,
+                  ),
+                _peopleButton(56),
                 _chatButton(56),
                 RoundButton(
                   icon: Icons.call_end,
@@ -878,7 +919,7 @@ class _Tile extends StatelessWidget {
     final camera = showCamera ? Meeting.cameraOf(person) : null;
     final small = context.findAncestorWidgetOfExactType<AspectRatio>() != null;
     final connection = connectionOf(person.connectionQuality, person.attributes['speed']);
-    final signal = connection == null ? null : _Signal(connection.strength, connection.speed);
+    final signal = connection == null ? null : Signal(connection.strength, connection.speed);
     final name = _Chip(
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -985,8 +1026,8 @@ class _Chip extends StatelessWidget {
   Strength.strong => (Icons.signal_cellular_alt, const Color(0xff4cd787), 'Strong'),
 };
 
-class _Signal extends StatelessWidget {
-  const _Signal(this.strength, this.speed);
+class Signal extends StatelessWidget {
+  const Signal(this.strength, this.speed, {super.key});
   final Strength strength;
   final String? speed;
 

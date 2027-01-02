@@ -265,10 +265,12 @@ async function door(events, website, link, width, height) {
   const shown = await until('the island asks', () =>
     events().slice(from).find((e) => e.event === 'island' && e.view === 'door' && e.about === 'Sara'),
   )
+  const button = shown.buttons.find((b) => b.id === 'let-in')
+  const at = [(width - shown.width) / 2 + button.x + button.width / 2, 6 + button.y + button.height / 2]
+  mouse(...at) // it stays while the mouse is on it
   await sleep(600)
   picture('door')
-  const button = shown.buttons.find((b) => b.id === 'let-in')
-  mouse((width - shown.width) / 2 + button.x + button.width / 2, 6 + button.y + button.height / 2, true)
+  mouse(...at, true)
   await website.getByRole('button', { name: 'Leave' }).waitFor()
   mouse(width / 2, height - 200)
   ok('the app lets someone in from the island')
@@ -474,7 +476,7 @@ test(async () => {
     await until('the message arrives', () => events().find((e) => e.event === 'chat'))
     let at = place()
     const [middle, buttons] = [(at.left + at.right) / 2, at.bottom - 56]
-    click(middle + 152, buttons) // the chat button
+    click(middle + 186, buttons) // the chat button
     await sleep(1000)
     keys('Hi from the app{ENTER}')
     await bina.locator('.message', { hasText: 'Hi from the app' }).waitFor()
@@ -482,7 +484,7 @@ test(async () => {
     ok('chat works both ways')
     await files(events, bina, write)
     await holdSpace(events)
-    click(middle - 248, buttons) // the arrow next to the microphone
+    click(middle - 282, buttons) // the arrow next to the microphone
     await sleep(1000)
     picture('devices')
     keys('{ESC}')

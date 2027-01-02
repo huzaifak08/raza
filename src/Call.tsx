@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  mdiAccountGroupOutline,
   mdiAccountPlusOutline,
   mdiCheck,
   mdiCursorDefault,
@@ -12,9 +13,6 @@ import {
   mdiMonitorShare,
   mdiPhoneHangup,
   mdiPictureInPictureBottomRight,
-  mdiSignalCellular1,
-  mdiSignalCellular2,
-  mdiSignalCellular3,
   mdiVideoOffOutline,
   mdiVideoOutline,
   mdiVolumeHigh,
@@ -29,6 +27,7 @@ import {
   type Room,
 } from 'livekit-client'
 import ChatPanel from './ChatPanel.tsx'
+import ConnectionMark from './ConnectionMark.tsx'
 import { summaryOf } from './chatFiles.ts'
 import { connectionOf, useSpeed } from './connection.ts'
 import DeviceButton from './DeviceButton.tsx'
@@ -41,6 +40,7 @@ import { COLOURS, colourOf, deviceErrorText, mirrorClass } from './media.ts'
 import { encodeSimply, screenPublishOptions } from './screenQuality.ts'
 import { AudioView, VideoView } from './MediaViews.tsx'
 import type { Choices } from './choices.ts'
+import PeoplePanel from './PeoplePanel.tsx'
 import SharedScreen from './SharedScreen.tsx'
 import { useChat } from './useChat.ts'
 import { useFullScreen } from './useFullScreen.ts'
@@ -88,9 +88,14 @@ export default function Call(props: {
   const chat = useChat(room)
   const me = room.localParticipant
   const [notice, setNotice] = useState('')
-  const { asking, answer } = useDoor(room, meeting, setNotice)
+  const door = useDoor(room, meeting, setNotice)
+  const { asking } = door
   const sounds = useSounds(room, chat, asking)
   const [aloneUntil, setAloneUntil] = useState<number>()
+  // Only one panel at a time.
+  const [peopleAsked, setPeopleOpen] = useState(false)
+  const peopleOpen = peopleAsked && !chat.open
+  if (chat.open && peopleAsked) setPeopleOpen(false) // closing the chat does not bring the people back
   const [inviting, setInviting] = useState(false)
   const [copied, setCopied] = useState(false)
   const [sharing, setSharing] = useState(false)
@@ -270,6 +275,12 @@ export default function Call(props: {
     }
   }
 
+  function openPeople() {
+    chat.setOpen(false)
+    door.hidePeek()
+    setPeopleOpen(true)
+  }
+
   const chatButton = (
     <IconButton
       icon={mdiMessageTextOutline}
@@ -279,6 +290,17 @@ export default function Call(props: {
       data-unread={chat.unread || undefined}
       className={chat.open ? 'active' : ''}
       onClick={() => chat.setOpen(!chat.open)}
+    />
+  )
+  const peopleButton = (
+    <IconButton
+      icon={mdiAccountGroupOutline}
+      label={asking.length ? `People, ${asking.length} waiting` : 'People'}
+      title="People"
+      aria-expanded={peopleOpen}
+      data-unread={asking.length || undefined}
+      className={peopleOpen ? 'active' : ''}
+      onClick={() => (peopleOpen ? setPeopleOpen(false) : openPeople())}
     />
   )
   const screen = presenter && (
@@ -294,25 +316,27 @@ export default function Call(props: {
         className={me.isMicrophoneEnabled ? '' : 'off'}
         onClick={() => toggle('microphone')}
       />
+      {(asking.length > 0 || peopleOpen) && peopleButton}
       {chatButton}
     </SharedScreen>
   )
 
-  const peek = chat.peek && (
-    <button type="button" className="peek" onClick={() => chat.setOpen(true)}>
-      <b style={{ '--name': chat.peek.colour } as React.CSSProperties}>{chat.peek.name}</b> <span dir="auto">{summaryOf(chat.peek)}</span>
-    </button>
-  )
-
-  const door = asking.length > 0 && (
-    <div className="door" role="alert">
-      {asking.map(({ id, name }) => (
-        <div key={id} role="group" aria-label={`${name} wants to join`}>
-          <span><b dir="auto">{name}</b> wants to join</span>
-          <button type="button" onClick={() => answer(id, false)}>Decline</button>
-          <button type="button" className="primary" onClick={() => answer(id, true)}>Let in</button>
+  const knock = !peopleOpen && door.peek
+  const peek = (knock || chat.peek) && (
+    <div className="peeks">
+      {knock && (
+        <div className="peek knock" role="alert" aria-label={`${knock.name} wants to join`}>
+          <button type="button" onClick={openPeople}>
+            <b dir="auto">{knock.name}</b> wants to join
+          </button>
+          <button type="button" className="primary" onClick={() => door.answer(knock.id, true)}>Let in</button>
         </div>
-      ))}
+      )}
+      {chat.peek && (
+        <button type="button" className="peek" onClick={() => chat.setOpen(true)}>
+          <b style={{ '--name': chat.peek.colour } as React.CSSProperties}>{chat.peek.name}</b> <span dir="auto">{summaryOf(chat.peek)}</span>
+        </button>
+      )}
     </div>
   )
 
@@ -330,6 +354,15 @@ export default function Call(props: {
           ))}
         </div>
         {chat.open && <ChatPanel chat={chat} />}
+        {peopleOpen && (
+          <PeoplePanel
+            door={door}
+            people={people}
+            presenter={presenter}
+            onAdd={() => setInviting(true)}
+            onClose={() => setPeopleOpen(false)}
+          />
+        )}
       </div>
       {people.length === 1 && !presenter && (
         <p className="hint">You are the only one here. Add people by email, or copy the link and send it yourself.</p>
@@ -344,7 +377,6 @@ export default function Call(props: {
           {canFloat && !pip && ' Use the small-window button to keep them in view.'}
         </p>
       )}
-      {door}
       {peek}
       {people.length === 1 && (
         <AloneDialog
@@ -424,6 +456,7 @@ export default function Call(props: {
         <IconButton
           icon={mdiAccountPlusOutline}
           label="Add people"
+          className={people.length > 1 ? 'add-people' : ''}
           onClick={() => setInviting(true)}
         />
         <IconButton
@@ -432,6 +465,7 @@ export default function Call(props: {
           className="copy-link"
           onClick={copyLink}
         />
+        {peopleButton}
         {chatButton}
         <IconButton
           icon={mdiPhoneHangup}
@@ -454,7 +488,7 @@ export default function Call(props: {
           (pub) => pub.audioTrack && <AudioView key={pub.trackSid} track={pub.audioTrack} />,
         ),
       )}
-      {pip && createPortal(<div className="pip">{screen ?? <p className="hint">Choose what to share…</p>}{peek}{door}</div>, pip.document.body)}
+      {pip && createPortal(<div className="pip">{screen ?? <p className="hint">Choose what to share…</p>}{peek}</div>, pip.document.body)}
     </div>
   )
 }
@@ -519,7 +553,7 @@ function Tile(props: { participant: Participant; me: boolean; sharing: boolean }
           {me && ' (you)'}
           {sharing && ' · sharing'}
         </span>
-        <Connection participant={participant} />
+        <ConnectionMark participant={participant} />
       </div>
       {!participant.isMicrophoneEnabled && (
         <span className="muted-mark" role="img" aria-label={`${participant.name} is muted`}>
@@ -527,20 +561,5 @@ function Tile(props: { participant: Participant; me: boolean; sharing: boolean }
         </span>
       )}
     </div>
-  )
-}
-
-const SIGNAL = { weak: mdiSignalCellular1, normal: mdiSignalCellular2, strong: mdiSignalCellular3 }
-
-function Connection({ participant }: { participant: Participant }) {
-  const connection = connectionOf(participant)
-  if (!connection) return null
-  const { strength, speed } = connection
-  const text = `${strength[0].toUpperCase()}${strength.slice(1)} connection${speed ? `, ${speed} download` : ''}`
-  return (
-    <span className={`connection ${strength}`} role="img" aria-label={text} title={text}>
-      <Icon path={SIGNAL[strength]} />
-      {speed}
-    </span>
   )
 }

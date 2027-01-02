@@ -38,6 +38,7 @@ class Island {
   bool _drawing = false;
   bool _again = false;
   String _drawn = '';
+  String? _atDoor; // whose question is showing
   Timer? _appear, _clock, _newsTimer, _askTimer;
 
   Listenable _changes(Meeting meeting) =>
@@ -143,6 +144,7 @@ class Island {
       busy: meeting.busy,
       reconnecting: meeting.reconnecting,
       unread: meeting.chat.unread,
+      waiting: meeting.door.asking.length,
       message: last == null || last.mine
           ? null
           : (name: last.name, colour: last.colour, text: summaryOf(last)),
@@ -192,8 +194,7 @@ class Island {
         case 'stay':
           meeting.alone.stay();
         case 'let-in' || 'decline':
-          final person = meeting.door.asking.firstOrNull;
-          if (person != null) unawaited(meeting.door.decide(person.id, ok: button == 'let-in'));
+          if (_atDoor case final id?) unawaited(meeting.door.decide(id, ok: button == 'let-in'));
         case 'leave-now':
           meeting.alone.leave();
         case 'leave' when _askToLeave:
@@ -250,15 +251,25 @@ class Island {
     if (status == null) return;
 
     final left = meeting?.alone.left;
-    final asking = meeting?.door.asking.firstOrNull;
+    // It shows for a moment that someone came, and then only how many wait. The mouse keeps what it is
+    // over, so that the buttons do not move away from under it.
+    final knock = meeting?.door.knock;
+    final asking =
+        knock ??
+        meeting?.door.asking.where((p) => p.id == _atDoor).firstOrNull ??
+        meeting?.door.asking.firstOrNull;
+    final knocking =
+        asking != null &&
+        (_drawn.startsWith('door ') ? _hover || knock != null : knock != null && !_hover);
+    _atDoor = asking?.id;
     final news = _news;
     final (view, about, widget) = switch (null) {
       _ when left != null => ('alone', '$left', IslandAlone(text: leavingText(left))),
-      _ when asking != null => ('door', asking.name, IslandDoor(name: asking.name)),
+      _ when knocking => ('door', asking.name, IslandDoor(name: asking.name)),
       _ when _hover && meeting != null => (
         'open',
-        '$status$_askToLeave',
-        IslandOpen(status: status, askToLeave: _askToLeave),
+        '$status$_askToLeave${asking?.name}',
+        IslandOpen(status: status, askToLeave: _askToLeave, waiting: asking?.name),
       ),
       _ when news != null => ('news', news, IslandNews(time: status.time, text: news)),
       _ => ('small', '', IslandSmall(status: status)),

@@ -11,7 +11,7 @@ export function useNotices(
   message: ChatMessage | undefined,
   asking: Asking[],
 ) {
-  useNewcomers(asking, (name) => sendNotice(`${name} wants to join. Open Raza to let them in.`))
+  useNewcomers(asking, ({ name }) => sendNotice(`${name} wants to join. Open Raza to let them in.`))
 
   useEffect(() => {
     const joined = (from: RemoteParticipant) => sendNotice(`${from.name || 'Guest'} joined`)

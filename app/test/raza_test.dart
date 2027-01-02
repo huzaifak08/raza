@@ -511,6 +511,7 @@ void main() {
       busy: false,
       reconnecting: reconnecting,
       unread: 0,
+      waiting: 0,
       message: text == null ? null : (name: 'Ali', colour: Colors.red, text: text),
       messages: messages,
       problem: problem,
@@ -628,18 +629,32 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: razaTheme,
-        home: Scaffold(body: DoorView(door)),
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: door,
+            builder: (context, _) => Column(
+              children: [
+                DoorKnock(door: door, onOpen: door.hideKnock),
+                WaitingList(door),
+              ],
+            ),
+          ),
+        ),
       ),
     );
     door.receive([1, 2, 3]); // nonsense
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 6; i++) {
       ask({'id': 'a', 'name': 'Sara'}); // every two seconds
+      await tester.pump();
+      expect(find.textContaining('wants to join'), i < 5 ? findsOneWidget : findsNothing);
+      expect(find.text('Decline'), findsOneWidget); // still waiting
       await tester.pump(const Duration(seconds: 2));
     }
     ask({'id': 'b', 'name': 'Omar'});
     await tester.pump();
     expect(came, ['Sara', 'Omar']);
-    await tester.tap(find.text('Let in').first);
+    expect(door.knock?.name, 'Omar');
+    await tester.tap(find.text('Let in').at(1)); // in the list, under Omar’s notice
     ask({'id': 'a', 'name': 'Sara'}); // was on its way
     await tester.pump();
     expect(answers, [('a', true)]);
@@ -648,7 +663,8 @@ void main() {
     expect(door.asking, isEmpty);
     ask({'id': 'c', 'name': 'Cem'});
     await tester.pump(const Duration(seconds: 9)); // gave up
-    expect(find.textContaining('wants to join'), findsNothing);
+    expect(find.text('Decline'), findsNothing);
+    expect(door.knock, isNull);
     door.dispose();
   });
 
@@ -782,6 +798,7 @@ void main() {
       busy: false,
       reconnecting: false,
       unread: 1,
+      waiting: 2,
       message: (name: 'Ali', colour: Colors.red, text: 'Hello ' * 40),
       messages: 1,
       problem: null,
@@ -806,6 +823,12 @@ void main() {
       expect(alone['height']! as int, lessThan(200)); // not as high as it may be
       final door = await picture.draw(IslandDoor(name: 'Sara ' * 20), 1);
       expect([for (final b in door['buttons']! as List) (b as Map)['id']], ['decline', 'let-in']);
+      final both = await picture.draw(
+        IslandOpen(status: status, askToLeave: false, waiting: 'Sara ' * 20),
+        1,
+      );
+      expect(both['width'], 372);
+      expect((both['buttons']! as List).length, buttons.length + 2);
     });
     expect(tester.takeException(), isNull);
   });

@@ -13,7 +13,7 @@
   <img src="assets/screenshots/cursors.png" alt="A shared screen with the named cursors of two people" width="98%">
 </p>
 <p align="center">
-  <img src="assets/screenshots/let-in.png" alt="Someone asks to join, with the buttons Decline and Let in" width="49%">
+  <img src="assets/screenshots/let-in.png" alt="The People panel, with someone who waits to be let in" width="49%">
   <img src="assets/screenshots/chat.png" alt="The chat with messages and a file" width="49%">
 </p>
 
