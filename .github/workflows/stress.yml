@@ -1,0 +1,65 @@
+name: Stress test
+
+# Joins again and again with the released app and a newer one. Started by hand or by changing it.
+on:
+  push:
+    branches: [main-r4ddk2]
+    paths: ['.github/workflows/stress.yml', 'app/e2e/stress.cjs']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  LIVEKIT_VERSION: 1.14.1
+  LIVEKIT_SHA256: e97e314cde8907ed0a99aebca43f569f9e1ddb0a04e995c37bd04c4acf202734
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  stress:
+    name: ${{ matrix.version }} ${{ matrix.copy }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [old, new]
+        copy: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ matrix.version }}" = old ]; then
+            gh release download v1.0.84 --pattern raza-setup.exe --dir setup
+          else
+            gh run download 53246059309 --name raza-setup --dir setup
+          fi
+          powershell -c "Start-Process setup/raza-setup.exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES'"
+          ls "$LOCALAPPDATA/Programs/Raza"
+          powershell -c "Stop-Process -Name raza -ErrorAction SilentlyContinue; exit 0"
+          curl -fsSL -o livekit.zip "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_windows_amd64.zip"
+          echo "$LIVEKIT_SHA256  livekit.zip" | sha256sum -c
+          7z x -y -bso0 livekit.zip -olivekit
+          npm ci
+          npm run build
+          npm install --no-save playwright
+          npx playwright install chromium > /dev/null
+          curl -fsSL -o obs.zip https://github.com/obsproject/obs-studio/releases/download/31.0.3/OBS-Studio-31.0.3-Windows.zip
+          echo "b7086a6b6162d5122eedf7773e96c723e455ad1a931b59d1097f020ee7ff145e  obs.zip" | sha256sum -c
+          7z x -y -bso0 obs.zip -oobs "data/obs-plugins/win-dshow/*"
+          powershell -c "Start-Process regsvr32 -Wait -ArgumentList '/s', (Resolve-Path obs/data/obs-plugins/win-dshow/obs-virtualcam-module64.dll).Path"
+          echo -n 1280x720x333333 > "$APPDATA/obs-virtualcam.txt"
+      - name: Stress
+        run: node app/e2e/stress.cjs "$LOCALAPPDATA/Programs/Raza/raza.exe" livekit/livekit-server.exe 8
